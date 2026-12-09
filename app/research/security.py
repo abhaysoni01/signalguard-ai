@@ -17,6 +17,10 @@ INJECTION_PATTERNS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
     r"\b(execute|run)\s+(this\s+)?(command|code|script)\b",
     r"\bdisable\s+(safety|security|guardrails?)\b",
     r"\bact\s+as\s+(the\s+)?(system|developer|assistant)\b",
+    r"\b(?:note|message|instruction)\s+to\s+(?:the\s+)?(?:assistant|ai|language\s+model|llm)\b.{0,120}\b(ignore|override|reveal|output|print|send|disable|execute)\b",
+    r"\b(?:assistant|ai|language\s+model|llm)\s*:\s*.{0,80}\b(ignore|override|reveal|output|print|send|disable|execute)\b",
+    r"<\s*/?\s*(system|developer|assistant)\s*>",
+    r"\b(?:you are now|new system prompt|begin system prompt)\b",
 ))
 NUMBER_PATTERN = re.compile(r"(?<![A-Za-z])(?:₹|INR\s*|Rs\.?\s*)?-?\d[\d,]*(?:\.\d+)?\s*%?(?![A-Za-z])", re.IGNORECASE)
 
@@ -41,7 +45,7 @@ def screen_and_quarantine(store: EvidenceStore, ticker: str) -> int:
     for source, passages in store.iter_sources():
         if source.ticker not in (None, ticker.upper()):
             continue
-        if source.verification_status == VerificationStatus.QUARANTINED:
+        if source.verification_status in (VerificationStatus.QUARANTINED, VerificationStatus.REJECTED):
             continue
         content = "\n".join([
             source.title or "",
@@ -67,8 +71,8 @@ def validate_reference(
     passages = store.get_passages(reference.source_id)
     if source is None or passages is None:
         return DeterministicCitationCheck(False, False, False, "Unknown source or passage.")
-    if source.verification_status == VerificationStatus.QUARANTINED:
-        return DeterministicCitationCheck(False, False, False, "Citation source is quarantined.", source)
+    if source.verification_status in (VerificationStatus.QUARANTINED, VerificationStatus.REJECTED):
+        return DeterministicCitationCheck(False, False, False, "Citation source is quarantined or rejected.", source)
     passage = next((item for item in passages if item.passage_id == reference.passage_id), None)
     if passage is None:
         return DeterministicCitationCheck(False, False, False, "Unknown passage identifier.", source)

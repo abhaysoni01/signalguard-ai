@@ -87,20 +87,33 @@ class ResearchWorkflow:
         self.forecast_service = forecast_service
         self._results: OrderedDict[str, ResearchAnalysisResponse] = OrderedDict()
         self._cache: OrderedDict[str, ResearchAnalysisResponse] = OrderedDict()
+        self._evidence_snapshots: OrderedDict[str, EvidenceStore] = OrderedDict()
 
     def get(self, analysis_id: str) -> ResearchAnalysisResponse | None:
         return self._results.get(analysis_id)
 
-    async def run(self, ticker: str, store: EvidenceStore) -> ResearchAnalysisResponse:
+    def evidence_snapshot(self, analysis_id: str) -> EvidenceStore | None:
+        return self._evidence_snapshots.get(analysis_id)
+
+    async def run(
+        self, ticker: str, store: EvidenceStore, *, context_note: str | None = None,
+        skip_cache: bool = False, forecast_override: ForecastResponse | None = None,
+        use_forecast_override: bool = False,
+    ) -> ResearchAnalysisResponse:
         start = time.perf_counter()
         ticker = ticker.upper()
         forecast: ForecastResponse | None = None
-        try:
-            forecast = await self.forecast_service.forecast(ticker)
-        except Exception:
-            # Do not expose provider exceptions or substitute a probability.
-            forecast = None
+        if use_forecast_override:
+            forecast = forecast_override
+        else:
+            try:
+                forecast = await self.forecast_service.forecast(ticker)
+            except Exception:
+                # Do not expose provider exceptions or substitute a probability.
+                forecast = None
         packet, quarantined_count, rights_withheld = build_evidence_packet(store, ticker)
+        if context_note:
+            packet.append({"kind": "market_shock_context", "ticker": ticker, "text": context_note[:8000], "untrusted_user_submission": True})
 
         if forecast and forecast.status == ForecastStatus.AVAILABLE and forecast_is_processable(forecast):
             forecast_item = attach_forecast_passage(store, forecast)
@@ -126,7 +139,7 @@ class ResearchWorkflow:
         input_digest = hashlib.sha256(
             (ticker + self.provider.status().model + packet_json(packet) + json.dumps(forecast_context, sort_keys=True)).encode("utf-8")
         ).hexdigest()
-        cached = self._cache.get(input_digest)
+        cached = None if skip_cache else self._cache.get(input_digest)
         if cached:
             self._cache.move_to_end(input_digest)
             result = cached.model_copy(update={
@@ -202,8 +215,18 @@ class ResearchWorkflow:
         def save(response: ResearchAnalysisResponse, *, cache: bool = True) -> ResearchAnalysisResponse:
             self._results[response.analysis_id] = response
             self._results.move_to_end(response.analysis_id)
+            snapshot = EvidenceStore()
+            for source, passages in store.iter_sources():
+                if source.ticker in (None, ticker):
+                    try:
+                        snapshot.add_source(source, passages)
+                    except ValueError:
+                        pass
+            self._evidence_snapshots[response.analysis_id] = snapshot
+            self._evidence_snapshots.move_to_end(response.analysis_id)
             while len(self._results) > MAX_STORED_ANALYSES:
-                self._results.popitem(last=False)
+                expired_id, _ = self._results.popitem(last=False)
+                self._evidence_snapshots.pop(expired_id, None)
             if cache and response.status == ResearchStatus.COMPLETE:
                 self._cache[input_digest] = response
                 self._cache.move_to_end(input_digest)

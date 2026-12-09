@@ -123,7 +123,7 @@ class EvidenceStore:
         ticker_filter = ticker.upper() if ticker else None
         documents: list[tuple[SourceRecord, EvidencePassage, list[str]]] = []
         for source_id, source in self._sources.items():
-            if source.verification_status == VerificationStatus.QUARANTINED:
+            if source.verification_status in (VerificationStatus.QUARANTINED, VerificationStatus.REJECTED):
                 continue
             if ticker_filter and source.ticker != ticker_filter and not (include_global and source.ticker is None):
                 continue

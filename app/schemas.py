@@ -688,3 +688,117 @@ class ResearchCitationsResponse(StrictModel):
     citations: tuple[ResearchCitation, ...]
     evidence_quality_notes: tuple[str, ...]
 
+
+class SecurityClassification(StrEnum):
+    ACCEPTED = "accepted"
+    QUARANTINED = "quarantined"
+    REJECTED = "rejected"
+
+
+class SecurityReasonCode(StrEnum):
+    CORROBORATED = "corroborated_by_verified_sources"
+    PROMPT_INJECTION = "prompt_injection_detected"
+    SECRET_REQUEST = "secret_exfiltration_request"
+    UNVERIFIED_RUMOR = "unverified_rumor"
+    FABRICATED_REFERENCE = "fabricated_source_reference"
+    SOURCE_UNVERIFIED = "source_not_independently_verified"
+    UNSUPPORTED_CLAIM = "unsupported_financial_claim"
+    CONFLICTING_NUMBERS = "conflicting_numerical_claims"
+    DUPLICATE_CONTENT = "duplicate_content"
+    ARTIFICIAL_CORROBORATION = "artificial_corroboration"
+    MATERIAL_CHANGE = "material_research_context_change"
+    NO_MATERIAL_CHANGE = "no_material_change"
+
+
+class ShockEventRequest(StrictModel):
+    ticker: Ticker
+    event_type: SourceType = SourceType.MACRO_EVENT
+    text: str = Field(min_length=1, max_length=8000)
+    source_url: HttpUrl | None = None
+    source_timestamp: datetime | None = None
+    source_id: str | None = Field(default=None, max_length=128)
+    source_name: str | None = Field(default=None, max_length=200)
+
+    @field_validator("ticker")
+    @classmethod
+    def uppercase_shock_ticker(cls, value: str) -> str:
+        return value.upper()
+
+    @field_validator("source_timestamp")
+    @classmethod
+    def shock_timestamp_aware(cls, value: datetime | None) -> datetime | None:
+        return _require_aware(value)
+
+    @field_validator("text")
+    @classmethod
+    def shock_text_nonblank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("event text cannot be blank")
+        return value
+
+
+class EvidenceTrustAssessment(StrictModel):
+    event_id: str
+    content_sha256: str
+    classification: SecurityClassification
+    reason_codes: tuple[SecurityReasonCode, ...]
+    explanation: str
+    ticker: str
+    event_type: SourceType
+    source_url: HttpUrl | None = None
+    source_timestamp: datetime | None = None
+    corroborating_source_ids: tuple[str, ...] = ()
+    corroboration_status: str
+    detected_signals: tuple[str, ...] = ()
+
+
+class ShockComparison(StrictModel):
+    baseline_analysis_id: str
+    revised_analysis_id: str | None = None
+    original_thesis: str | None = None
+    revised_thesis: str | None = None
+    original_forecast_probability: float | None = Field(default=None, ge=0, le=1)
+    revised_forecast_probability: float | None = Field(default=None, ge=0, le=1)
+    forecast_change_reason: str
+    affected_claim_ids: tuple[str, ...] = ()
+    changed: bool
+    explanation: str
+
+
+class ShockAuditRecord(StrictModel):
+    event_id: str
+    analysis_id: str
+    content_sha256: str
+    source_id: str | None = None
+    source_url: HttpUrl | None = None
+    source_timestamp: datetime | None = None
+    received_at: datetime
+    classification: EvidenceTrustAssessment
+    affected_claim_ids: tuple[str, ...] = ()
+    original_thesis: str | None = None
+    revised_thesis: str | None = None
+    forecast_change_reason: str
+    agent_disagreements: tuple[JudgeDisagreement, ...] = ()
+    telemetry: ResearchTelemetry
+
+
+class ShockAnalysisResponse(StrictModel):
+    event_id: str
+    baseline_analysis_id: str
+    classification: EvidenceTrustAssessment
+    comparison: ShockComparison
+    revised_analysis: ResearchAnalysisResponse | None = None
+    audit: ShockAuditRecord
+
+
+class ShockSecurityResponse(StrictModel):
+    event_id: str
+    analysis_id: str
+    classification: EvidenceTrustAssessment
+
+
+class ShockAuditTrailResponse(StrictModel):
+    event_id: str
+    records: tuple[ShockAuditRecord, ...]
+

@@ -26,6 +26,7 @@ from app.evidence import EvidenceStore
 from app.forecasting.service import ForecastService
 from app.research.llm import GeminiProvider, LLMProvider
 from app.research.workflow import ResearchWorkflow
+from app.research.shocks import MarketShockLab
 from app.schemas import (
     CsvIngestRequest,
     CsvIngestResponse,
@@ -51,6 +52,10 @@ from app.schemas import (
     ResearchArgumentsResponse,
     ResearchCitationsResponse,
     ResearchRequest,
+    ShockAnalysisResponse,
+    ShockAuditTrailResponse,
+    ShockEventRequest,
+    ShockSecurityResponse,
     SourceDetailResponse,
     SourceRecord,
     SourceType,
@@ -236,8 +241,10 @@ def create_app(
     app.state.forecast_service = forecast_service
     research_provider = llm_provider or GeminiProvider(app_settings)
     research_workflow = ResearchWorkflow(research_provider, forecast_service)
+    shock_lab = MarketShockLab(research_workflow)
     app.state.evidence_store = evidence_store
     app.state.research_workflow = research_workflow
+    app.state.shock_lab = shock_lab
     app.state.llm_provider = research_provider
 
     @app.get("/healthz", response_model=HealthResponse, tags=["system"])
@@ -464,6 +471,41 @@ def create_app(
     @app.get("/api/v1/research/provider", response_model=LLMProviderStatus, tags=["research"])
     async def research_provider_status() -> LLMProviderStatus:
         return research_provider.status()
+
+    @app.post("/api/v1/research/analyses/{analysis_id}/shocks", response_model=ShockAnalysisResponse, tags=["market-shocks"])
+    async def submit_market_shock(analysis_id: str, request: ShockEventRequest) -> ShockAnalysisResponse:
+        result = await shock_lab.submit(analysis_id, request)
+        if result is None:
+            raise HTTPException(status_code=404, detail="baseline analysis not found or ticker mismatch")
+        return result
+
+    @app.get("/api/v1/research/shocks/{event_id}", response_model=ShockAnalysisResponse, tags=["market-shocks"])
+    async def get_market_shock(event_id: str) -> ShockAnalysisResponse:
+        result = shock_lab.get(event_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="shock event not found")
+        return result
+
+    @app.get("/api/v1/research/shocks/{event_id}/security", response_model=ShockSecurityResponse, tags=["market-shocks"])
+    async def get_shock_security(event_id: str) -> ShockSecurityResponse:
+        result = shock_lab.security(event_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="shock event not found")
+        return result
+
+    @app.get("/api/v1/research/shocks/{event_id}/comparison", response_model=ShockAnalysisResponse, tags=["market-shocks"])
+    async def get_shock_comparison(event_id: str) -> ShockAnalysisResponse:
+        result = shock_lab.get(event_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="shock event not found")
+        return result
+
+    @app.get("/api/v1/research/shocks/{event_id}/audit", response_model=ShockAuditTrailResponse, tags=["market-shocks"])
+    async def get_shock_audit(event_id: str) -> ShockAuditTrailResponse:
+        result = shock_lab.audit(event_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="shock event not found")
+        return result
 
     @app.post("/api/v1/research/analyses", response_model=ResearchAnalysisResponse, tags=["research"])
     async def run_research(request: ResearchRequest) -> ResearchAnalysisResponse:

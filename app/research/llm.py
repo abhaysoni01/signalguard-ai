@@ -143,13 +143,24 @@ class GeminiProvider:
             except (ValidationError, json.JSONDecodeError):
                 last_code = "malformed_response"
             except Exception as exc:
-                code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-                if code == 429 or str(code) == "429":
+                code = (getattr(exc, "code", None) or getattr(exc, "status_code", None)
+                        or getattr(getattr(exc, "response", None), "status_code", None)
+                        or getattr(exc, "status", None))
+                code_text = str(code).upper()[:64]
+                if code == 429 or "429" in code_text or "RESOURCE_EXHAUSTED" in code_text:
                     last_code = "rate_limited"
-                elif code == 404 or str(code) == "404":
+                elif code == 404 or "404" in code_text or "NOT_FOUND" in code_text:
                     last_code = "model_unavailable"
-                elif code in (401, 403) or str(code) in {"401", "403"}:
+                elif code in (401, 403) or "401" in code_text or "403" in code_text or "PERMISSION_DENIED" in code_text or "UNAUTHENTICATED" in code_text:
                     last_code = "authentication_failed"
+                elif code == 400 or "400" in code_text or "INVALID_ARGUMENT" in code_text:
+                    last_code = "request_rejected"
+                elif type(exc).__name__ in {"ConnectError", "ConnectTimeout", "ReadTimeout", "WriteTimeout", "TimeoutException"}:
+                    last_code = "network_error"
+                elif type(exc).__name__ in {"TypeError", "AttributeError", "ValueError"}:
+                    last_code = "sdk_request_error"
+                elif type(exc).__name__ in {"APIError", "ClientError", "ServerError"}:
+                    last_code = "provider_api_error"
                 else:
                     last_code = "provider_unavailable"
             if attempt <= self.settings.gemini_max_retries:

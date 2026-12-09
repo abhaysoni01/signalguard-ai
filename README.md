@@ -4,7 +4,7 @@ SignalGuard AI is an educational financial research desk. It does not provide in
 
 ## Implemented phases
 
-Phase 1’s FastAPI skeleton and gateway are preserved. Phase 2 adds an official NSE MCP historical OHLCV adapter, a licensed CSV adapter, source provenance, document ingestion, and keyword retrieval. Phase 3 adds deterministic quantitative features, rights-gated historical and logistic forecasting, and purged chronological walk-forward evaluation. Phase 4 adds specialist debate, an independent Judge, and citation checks. Portfolio allocation and the full dashboard are not implemented yet. Provider failures remain explicit; the system does not substitute synthetic prices.
+Phase 1’s FastAPI skeleton and gateway are preserved. Phase 2 adds an official NSE MCP historical OHLCV adapter, a licensed CSV adapter, source provenance, document ingestion, and keyword retrieval. Phase 3 adds deterministic quantitative features, rights-gated historical and logistic forecasting, and purged chronological walk-forward evaluation. Phase 4 adds specialist debate, an independent Judge, and citation checks. Phase 5 adds evidence trust screening, isolated Market Shock Lab sessions, before/after comparisons, and an audit trail. Portfolio allocation and the full dashboard are not implemented yet. Provider failures remain explicit; the system does not substitute synthetic prices.
 
 Synthetic fixtures are isolated to tests. They must never be presented as actual competition data or forecasts.
 
@@ -45,6 +45,19 @@ Citation checks verify source and passage IDs, exact quotations, and numerical v
 
 Evidence is untrusted data. Basic prompt-injection patterns quarantine the entire source before retrieval. Prompts prohibit following embedded instructions; Gemini receives no tools, arbitrary network access, command execution, or credentials. Results and reusable analysis cache are bounded and process-local.
 
+### Manipulation resistance and Market Shock Lab
+
+Shock events receive one of three classifications: accepted, quarantined, or rejected, with machine-readable reason codes, a human explanation, provenance, corroboration status, and warning signals. Acceptance requires at least two distinct source records already marked verified in the baseline snapshot, with distinct URLs and content hashes; a recognized host or a submitted URL alone never establishes authenticity. Exact duplicates are rejected, while rumors, injection patterns, unsupported claims, and conflicting numbers are quarantined. Quarantine means unverified, not necessarily false. Sentiment alone is not a rejection signal.
+
+`POST /api/v1/research/analyses/{analysis_id}/shocks` submits an event. Only accepted events can trigger an isolated committee rerun. The baseline and its evidence snapshot are immutable; shock content is never added to the shared evidence store. Rejected or quarantined events preserve the trusted thesis. Text-only shocks preserve the quantitative forecast because they do not change eligible numerical price inputs. Event hash, source metadata, classification, affected claim IDs, thesis comparison, forecast rationale, disagreement summary, actual request attempts, and execution time are available in the audit response.
+
+- `GET /api/v1/research/shocks/{event_id}` — shock classification and full result.
+- `GET /api/v1/research/shocks/{event_id}/security` — trust assessment.
+- `GET /api/v1/research/shocks/{event_id}/comparison` — baseline and revised thesis/forecast comparison.
+- `GET /api/v1/research/shocks/{event_id}/audit` — event provenance and usage audit.
+
+The in-memory baseline and shock audit stores are bounded and process-local; they are not durable across restarts or shared across workers. Deterministic checks and LLM citation review can still miss sophisticated manipulation.
+
 Research endpoints:
 
 - `GET /api/v1/research/provider` — Gemini key/model configuration; reachability is checked during generation.
@@ -67,6 +80,8 @@ uvicorn app.main:app --reload
 ```
 
 Open `http://127.0.0.1:8000/healthz`, `http://127.0.0.1:8000/api/v1/market-data/providers`, or the OpenAPI docs at `/docs`.
+
+Run one real Gemini end-to-end check using only a labeled fictional fixture with `python scripts/gemini_live_smoke.py`. The script loads the standard `.env` through application config, prints only model/usage/status metadata, and exits without a request if the key is absent. This run is diagnostic only; the fixture is not market evidence.
 
 Run the full test suite:
 
@@ -109,4 +124,4 @@ Cloud Run configuration is in `deploy/cloudrun-service.yaml`. Configure Gemini t
 
 ## AI disclosure
 
-AI coding assistant: OpenAI Codex with GPT-6 assisted Phases 1–4. Gemini is integrated as the Phase 4 application inference provider. The live Gemini integration test was not run in this checkout because `GEMINI_API_KEY` was not configured; provider behavior is covered by mocked integration tests. Test evidence is fictional and must not be presented as market information.
+AI coding assistant: OpenAI Codex with GPT-6 assisted Phases 1–5. Gemini is the replaceable Phase 4+ application inference provider. A controlled live smoke test loaded the local configuration and attempted six Gemini requests with fictional evidence; requests failed with a network connection error in the execution environment and returned no token usage. Mocked provider/workflow tests cover successful and failed responses. Test evidence is fictional and must not be presented as market information.
