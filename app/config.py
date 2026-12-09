@@ -1,0 +1,81 @@
+"""Environment-backed configuration with secrets masked from representations."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+
+from pydantic import SecretStr
+
+
+def _bounded_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer") from exc
+    if not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be between {minimum} and {maximum}")
+    return value
+
+
+def _bounded_float(name: str, default: float, minimum: float, maximum: float) -> float:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a number") from exc
+    if not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be between {minimum} and {maximum}")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    app_name: str = "SignalGuard AI"
+    app_version: str = "0.1.0"
+    environment: str = "development"
+    market_data_provider: str = "unconfigured"
+    provider_timeout_seconds: float = 5.0
+    provider_max_retries: int = 1
+    provider_retry_delay_seconds: float = 0.1
+    cache_ttl_seconds: int = 0
+    gemini_model: str = "gemini-flash"
+    gemini_api_key: SecretStr | None = None
+
+    def __post_init__(self) -> None:
+        # Keep direct construction just as safe as values loaded from the environment.
+        if isinstance(self.gemini_api_key, str):
+            object.__setattr__(self, "gemini_api_key", SecretStr(self.gemini_api_key))
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        provider = os.getenv("MARKET_DATA_PROVIDER", "unconfigured").strip().lower()
+        if not provider or len(provider) > 64:
+            raise ValueError("MARKET_DATA_PROVIDER must contain 1 to 64 characters")
+        model = os.getenv("GEMINI_MODEL", "gemini-flash").strip()
+        if not model or len(model) > 128:
+            raise ValueError("GEMINI_MODEL must contain 1 to 128 characters")
+        raw_key = os.getenv("GEMINI_API_KEY")
+        return cls(
+            environment=os.getenv("APP_ENV", "development").strip().lower(),
+            market_data_provider=provider,
+            provider_timeout_seconds=_bounded_float("PROVIDER_TIMEOUT_SECONDS", 5.0, 0.1, 60.0),
+            provider_max_retries=_bounded_int("PROVIDER_MAX_RETRIES", 1, 0, 3),
+            provider_retry_delay_seconds=_bounded_float("PROVIDER_RETRY_DELAY_SECONDS", 0.1, 0.0, 5.0),
+            cache_ttl_seconds=_bounded_int("CACHE_TTL_SECONDS", 0, 0, 86400),
+            gemini_model=model,
+            gemini_api_key=SecretStr(raw_key) if raw_key else None,
+        )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return settings once per process; tests can clear this cache."""
+    return Settings.from_env()
+
