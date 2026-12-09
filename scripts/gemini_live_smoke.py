@@ -14,15 +14,16 @@ from app.data.csv_provider import CsvMarketDataProvider
 from app.evidence import EvidenceStore
 from app.forecasting.service import ForecastService
 from app.research.llm import GeminiProvider, LLMProviderError
-from app.research.workflow import ResearchWorkflow, SECURE_SYSTEM
+from app.research.workflow import ResearchWorkflow, SECURE_SYSTEM, normalize_specialist_output
 from app.research.evidence import build_evidence_packet, packet_json
-from app.schemas import AgentAnalysis, AgentRole, DataRightsAttestation, EvidenceIngestRequest, SourceType
+from app.schemas import AgentRole, DataRightsAttestation, EvidenceIngestRequest, SourceType
+from app.research.wire_schemas import SpecialistWireOutput
 
 
-FICTIONAL_TEXT = (
-    "FICTIONAL TEST FIXTURE ONLY; NOT MARKET INFORMATION. "
-    "For a made-up company TESTCO, a hypothetical report states revenue grew 3 percent. "
-    "These fictional values must not be used as a real forecast or financial claim."
+FICTIONAL_ITEMS = (
+    ("Fictional positive", "FICTIONAL TEST FIXTURE ONLY; NOT MARKET INFORMATION. For invented company TESTCO, this scenario says revenue increased 8 percent year over year. The figure is fabricated for schema testing."),
+    ("Fictional negative", "FICTIONAL TEST FIXTURE ONLY; NOT MARKET INFORMATION. For invented company TESTCO, this scenario says operating margin declined from 14 percent to 11 percent and debt rose by INR 5 billion. All figures are fabricated."),
+    ("Fictional uncertainty", "FICTIONAL TEST FIXTURE ONLY; NOT MARKET INFORMATION. The invented TESTCO scenario is unaudited, gives no forward guidance, and may use an incomplete sample. No direction can be established from this alone."),
 )
 
 
@@ -30,13 +31,14 @@ async def run_specialist(provider: GeminiProvider, store: EvidenceStore) -> tupl
     packet, _, _ = build_evidence_packet(store, "TESTCO")
     prompt = (
         "Ticker: TESTCO. Your specialist role: bull. Identify one limited positive point from this fictional fixture. "
-        "Return exactly one AgentAnalysis JSON object. Set role=bull, use claim IDs bull-1, cite source_id and passage_id "
-        "from the evidence packet, and copy exact_quote verbatim. Do not state a real-market fact.\n"
+        "Return exactly one SpecialistWireOutput JSON object. Do not include role or claim IDs; the backend assigns role-specific IDs after validation. "
+        "Cite source_id and passage_id from the evidence packet and copy exact_quote verbatim. Do not state a real-market fact.\n"
         f"Evidence JSON (fictional test data only): {packet_json(packet)}"
     )
     try:
-        usage = await provider.generate_structured(system_instruction=SECURE_SYSTEM, prompt=prompt, response_model=AgentAnalysis)
-        return usage.value.role == AgentRole.BULL, usage.attempts, usage.elapsed_ms
+        usage = await provider.generate_structured(system_instruction=SECURE_SYSTEM, prompt=prompt, response_model=SpecialistWireOutput)
+        normalized = normalize_specialist_output(AgentRole.BULL, usage.value)
+        return bool(normalized.claims) and normalized.claims[0].claim_id == "bull-1", usage.attempts, usage.elapsed_ms
     except LLMProviderError as exc:
         print(f"specialist_preflight=failed; error_code={exc.code}; request_count={exc.attempts}; diagnostic={json.dumps(exc.diagnostic, sort_keys=True)}")
         return False, exc.attempts, 0
@@ -51,21 +53,17 @@ async def main() -> int:
         print("Gemini integration test not run: GEMINI_API_KEY is not configured.")
         return 2
     store = EvidenceStore()
-    store.ingest(EvidenceIngestRequest(
-        title="Fictional local Gemini integration fixture; not an authentic document",
-        ticker="TESTCO",
-        source_url="https://example.org/fictional-test-only",
-        source_type=SourceType.OTHER,
-        text=FICTIONAL_TEXT,
-        rights=DataRightsAttestation(
-            license_reference="synthetic-test-fixture; no third-party rights claimed",
-            display_permitted=True,
-            retention_permitted=True,
-            training_permitted=False,
-            third_party_processing_permitted=True,
-            operator_attested=True,
-        ),
-    ))
+    for index, (title, text) in enumerate(FICTIONAL_ITEMS, 1):
+        store.ingest(EvidenceIngestRequest(
+            title=f"{title}: fictional local Gemini fixture only",
+            ticker="TESTCO", source_url=f"https://example.org/fictional-test-only/{index}",
+            source_type=SourceType.OTHER, text=text,
+            rights=DataRightsAttestation(
+                license_reference="synthetic-test-fixture; no third-party rights claimed",
+                display_permitted=True, retention_permitted=True, training_permitted=False,
+                third_party_processing_permitted=True, operator_attested=True,
+            ),
+        ))
     provider = GeminiProvider(settings)
     # Response capture is enabled only for this explicitly fictional fixture.
     provider.capture_diagnostic_responses = True
@@ -91,6 +89,9 @@ async def main() -> int:
         print(f"token_usage_available={result.telemetry.token_usage_available}")
         print(f"agent_error_codes={','.join(agent.error_code or 'none' for agent in result.agents)}")
         print(f"rebuttal_count={len(result.rebuttals)}; judge_thesis_available={bool(result.thesis)}")
+        print(f"agent_stage_outcomes={json.dumps([{'role': agent.role.value, 'outcome': 'success' if agent.analysis else 'failed', 'error_code': agent.error_code} for agent in result.agents], sort_keys=True)}")
+        print(f"rebuttal_stage_outcome={'success' if result.rebuttals else 'partial_or_rejected'}; rejection_reasons={json.dumps(list(result.limitations), sort_keys=True)}")
+        print(f"citation_audit_status={'completed' if result.thesis and not any('Semantic citation review unavailable' in item for item in result.limitations) else 'unavailable_or_not_run'}")
     print(f"provider_status={provider.status().detail}")
     print(f"provider_error={json.dumps(provider.last_error, sort_keys=True) if provider.last_error else 'none'}")
     print(f"sanitized_fictional_response_diagnostics={json.dumps(provider.response_diagnostics, sort_keys=True)}")

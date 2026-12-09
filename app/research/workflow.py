@@ -42,7 +42,13 @@ from app.schemas import (
     ValidatedRebuttal,
     VerificationStatus,
 )
-from app.research.wire_schemas import CitationAuditWireOutput, JudgeWireOutput, RebuttalWireRound
+from app.research.wire_schemas import (
+    CitationAuditWireOutput,
+    JudgeWireOutput,
+    RebuttalWireRecord,
+    RebuttalWireRound,
+    SpecialistWireOutput,
+)
 
 
 MAX_STORED_ANALYSES = 50
@@ -106,6 +112,58 @@ def _parse_ids(value: str, allowed: set[str], *, minimum: int = 0, maximum: int 
     if any(item not in allowed for item in ids):
         raise ValueError("unknown_identifier")
     return ids
+
+
+def normalize_specialist_output(role: AgentRole, wire: SpecialistWireOutput) -> AgentAnalysis:
+    """Assign deterministic role-prefixed IDs only after claim content passes local schema validation."""
+    claims = tuple(AgentClaim(
+        claim_id=f"{role.value}-{index}",
+        claim_type=claim.claim_type,
+        statement=claim.statement,
+        evidence=claim.evidence,
+    ) for index, claim in enumerate(wire.claims, 1))
+    return AgentAnalysis(
+        role=role,
+        thesis=wire.thesis,
+        thesis_evidence=wire.thesis_evidence,
+        claims=claims,
+        acknowledged_conflicts=wire.acknowledged_conflicts,
+    )
+
+
+def _parse_rebuttal_wire(raw: str) -> tuple[RebuttalWireRecord | str, ...]:
+    decoded = json.loads(raw)
+    if not isinstance(decoded, list) or not decoded:
+        raise ValueError("empty_or_invalid_rebuttal_array")
+    records: list[RebuttalWireRecord | str] = []
+    allowed = {"agent", "target_claim_id", "stance", "reasoning", "citation_ids"}
+    for item in decoded:
+        if not isinstance(item, dict) or set(item) != allowed:
+            records.append("invalid_rebuttal_fields")
+            continue
+        try:
+            citations = item["citation_ids"]
+            if isinstance(citations, str):
+                # Accept legacy model output that separated compact IDs with pipes or commas.
+                citations = [part.strip() for part in re.split(r"[|,]", citations) if part.strip()]
+            records.append(RebuttalWireRecord.model_validate({**item, "citation_ids": citations}))
+        except Exception:
+            # Keep neighboring valid records; never emit provider-supplied values in the reason.
+            records.append("invalid_wire_value")
+    return tuple(records)
+
+
+def _remove_known_identifiers(text: str, claim_ids: set[str], references: tuple[EvidenceReference, ...], citation_ids: set[str]) -> str:
+    identifiers = set(claim_ids) | set(citation_ids)
+    for reference in references:
+        identifiers.update((reference.source_id, reference.passage_id))
+    cleaned = text
+    for identifier in sorted((item for item in identifiers if item), key=len, reverse=True):
+        cleaned = re.sub(
+            rf"(?<![A-Za-z0-9]){re.escape(identifier)}(?![A-Za-z0-9])",
+            " ", cleaned, flags=re.IGNORECASE,
+        )
+    return cleaned
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -305,9 +363,9 @@ class ResearchWorkflow:
             prompt = (
                 f"Ticker: {ticker}\nYour specialist role: {role.value}.\nTask: {ROLE_TASKS[role]}\n"
                 f"Forecast context (system-generated, may be unavailable): {json.dumps(forecast_context)}\n"
-                "Return exactly one JSON object conforming to the supplied AgentAnalysis schema, with no markdown or extra keys. "
-                "Required fields: role, thesis, thesis_evidence, claims, acknowledged_conflicts. "
-                f"Set role exactly to {role.value}. Include 1–3 claims with IDs matching ^{role.value}-[1-9][0-9]?$ and claim_type fact, interpretation, or hypothesis. "
+                "Return exactly one JSON object conforming to the supplied SpecialistWireOutput schema, with no markdown or extra keys. "
+                "Required fields: thesis, thesis_evidence, claims, acknowledged_conflicts. Do not include role or claim IDs; the backend assigns claim IDs after validation. "
+                "Include 1–3 claims with claim_type fact, interpretation, or hypothesis. "
                 "Each claim must include 1–3 evidence references; each reference has source_id, passage_id, and exact_quote copied verbatim from one passage. "
                 "Thesis needs 1–3 evidence references. Use empty acknowledged_conflicts only when none apply. "
                 "Never state a forecast probability unless the supplied quantitative forecast is available and cite its passage.\n"
@@ -315,10 +373,8 @@ class ResearchWorkflow:
             )
             result = None
             try:
-                result = await generate(f"specialist:{role.value}", prompt, AgentAnalysis)
-                if result.value.role != role:
-                    raise ValueError("role_mismatch")
-                return role, result.value, None
+                result = await generate(f"specialist:{role.value}", prompt, SpecialistWireOutput)
+                return role, normalize_specialist_output(role, result.value), None
             except Exception as exc:
                 code = exc.code if isinstance(exc, LLMProviderError) else "malformed_response"
                 if not isinstance(exc, LLMProviderError):
@@ -366,9 +422,10 @@ class ResearchWorkflow:
             }
             debate_prompt = (
                 f"Ticker: {ticker}. Conduct exactly one bounded cross-agent rebuttal round. "
-                "Return one JSON object with a single string field named rebuttals. Put one record per line as "
-                "agent|target_claim_id|stance|reasoning|citation_ids. Use stance agree, disagree, or partial_agreement; "
-                "do not use pipe or newline inside a record. Choose only the listed claim IDs and citation IDs. "
+                "Return one JSON object with a single string field named rebuttals. Its value must be a JSON-encoded array of flat objects. "
+                "Each object has exactly agent, target_claim_id, stance, reasoning, citation_ids (an array of compact IDs). "
+                "Use stance agree, disagree, or partial_agreement. Do not put identifiers inside reasoning. Choose only listed IDs. "
+                'Example inner array: [{"agent":"bear","target_claim_id":"bull-1","stance":"disagree","reasoning":"The passage supports a different interpretation.","citation_ids":["C001","C002"]}]. '
                 "Citations are compact references to exact source passages; do not invent IDs, quotes, claims, or arguments.\n"
                 f"Existing claim IDs and owners: {json.dumps({claim_id: owner.value for claim_id, (owner, _) in all_claims.items()})}\n"
                 f"Available citations: {json.dumps(compact_citations, ensure_ascii=False)}\n"
@@ -377,16 +434,19 @@ class ResearchWorkflow:
             try:
                 generated = await generate("rebuttal", debate_prompt, RebuttalWireRound)
                 checked: list[AgentRebuttal] = []
-                for index, line in enumerate(generated.value.rebuttals.splitlines(), 1):
-                    fields = line.split("|", 4)
+                for index, record in enumerate(_parse_rebuttal_wire(generated.value.rebuttals), 1):
                     try:
-                        if len(fields) != 5:
-                            raise ValueError("malformed_wire_record")
-                        agent = AgentRole(fields[0].strip())
-                        target_claim_id = fields[1].strip()
-                        stance = RebuttalStance(fields[2].strip())
-                        reasoning = fields[3].strip()
-                        cited_ids = _parse_ids(fields[4].strip(), set(citation_registry), minimum=1, maximum=3)
+                        if isinstance(record, str):
+                            raise ValueError(record)
+                        agent = record.agent
+                        target_claim_id = record.target_claim_id
+                        stance = record.stance
+                        reasoning = record.reasoning
+                        cited_ids = tuple(record.citation_ids)
+                        if len(cited_ids) != len(set(cited_ids)) or not 1 <= len(cited_ids) <= 3:
+                            raise ValueError("identifier_count_or_duplicates")
+                        if any(citation_id not in citation_registry for citation_id in cited_ids):
+                            raise ValueError("unknown_identifier")
                         if agent not in analyses:
                             raise ValueError("unknown_rebutting_agent")
                         if target_claim_id not in all_claims:
@@ -395,7 +455,8 @@ class ResearchWorkflow:
                         if agent == target_agent:
                             raise ValueError("self_rebuttal")
                         references = tuple(citation_registry[citation_id] for citation_id in cited_ids)
-                        if not validate_references(store, references, claim_text=reasoning)[0]:
+                        numeric_text = _remove_known_identifiers(reasoning, set(all_claims), references, set(cited_ids))
+                        if not validate_references(store, references, claim_text=numeric_text)[0]:
                             raise ValueError("rebuttal_citation_failed_deterministic_validation")
                         checked.append(AgentRebuttal(
                             rebuttal_id=f"rebuttal-{index}", agent=agent, target_agent=target_agent,
@@ -404,7 +465,7 @@ class ResearchWorkflow:
                         ))
                     except Exception as exc:
                         known_reasons = {
-                            "malformed_wire_record", "unknown_rebutting_agent", "unknown_target_claim", "self_rebuttal",
+                            "malformed_wire_record", "invalid_rebuttal_fields", "invalid_wire_value", "unknown_rebutting_agent", "unknown_target_claim", "self_rebuttal",
                             "rebuttal_citation_failed_deterministic_validation", "identifier_count_or_duplicates", "unknown_identifier",
                         }
                         reason = str(exc) if isinstance(exc, ValueError) and str(exc) in known_reasons else "invalid_wire_value"

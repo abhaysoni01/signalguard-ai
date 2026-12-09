@@ -12,8 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import Settings
 from app.research.llm import GeminiProvider, LLMProviderError
 from app.research.workflow import SECURE_SYSTEM
-from app.research.wire_schemas import CitationAuditWireOutput, JudgeWireOutput, RebuttalWireRound
-from app.schemas import AgentAnalysis
+from app.research.wire_schemas import CitationAuditWireOutput, JudgeWireOutput, RebuttalWireRound, SpecialistWireOutput
 
 
 FIXTURE = "FICTIONAL DIAGNOSTIC ONLY. TESTCO is fictional; no real company, source, or market event is described."
@@ -24,12 +23,12 @@ CLAIMS = [
     {"claim_id": "risk-1", "owner": "risk", "statement": "Fictional uncertainty illustration."},
 ]
 STAGES = {
-    "specialist": (AgentAnalysis,
-        "Return a minimal AgentAnalysis for role bull. Use bull-1 and cite the supplied fixture-source/fixture-passage exact quote. "
+    "specialist": (SpecialistWireOutput,
+        "Return a minimal SpecialistWireOutput. Do not include role or claim IDs; the backend assigns these deterministically. Cite the supplied fixture-source/fixture-passage exact quote. "
         f"Fictional evidence registry: {json.dumps(PASSAGE)}"),
     "rebuttal": (RebuttalWireRound,
-        "Return one JSON object with a single string field rebuttals. Use exactly one line agent|target_claim_id|stance|reasoning|citation_ids. "
-        f"Use bear|bull-1|partial_agreement|brief fictional disagreement|C001. Existing claim IDs: {json.dumps(CLAIMS)}. "
+        "Return one JSON object with one string field rebuttals containing a JSON-encoded array of flat objects with agent, target_claim_id, stance, reasoning, citation_ids. "
+        f"Use one fictional record: bear targets bull-1 with partial_agreement, reasoning 'The example is only illustrative', citation_ids ['C001']. Existing claim IDs: {json.dumps(CLAIMS)}. "
         f"Citation registry: {json.dumps(PASSAGE)}"),
     "judge": (JudgeWireOutput,
         "Return JudgeWireOutput with every required field as a string. Use thesis_citation_ids=C001, beginner_citation_ids=C001, "

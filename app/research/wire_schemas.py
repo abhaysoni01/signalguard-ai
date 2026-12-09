@@ -4,12 +4,33 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from app.schemas import StrictModel
+from app.schemas import AgentRole, ClaimType, EvidenceReference, RebuttalStance, StrictModel
 
 
 class RebuttalWireRound(StrictModel):
-    # One single-line record per rebuttal: agent|target_claim|stance|reason|citation_ids
+    # JSON-encoded flat records keep Gemini's provider schema to one scalar string.
     rebuttals: str = Field(max_length=6000)
+
+
+class RebuttalWireRecord(StrictModel):
+    agent: AgentRole
+    target_claim_id: str = Field(min_length=3, max_length=48)
+    stance: RebuttalStance
+    reasoning: str = Field(min_length=1, max_length=500)
+    citation_ids: tuple[str, ...] = Field(min_length=1, max_length=3)
+
+
+class SpecialistClaimWire(StrictModel):
+    claim_type: ClaimType
+    statement: str = Field(min_length=1, max_length=600)
+    evidence: tuple[EvidenceReference, ...] = Field(min_length=1, max_length=3)
+
+
+class SpecialistWireOutput(StrictModel):
+    thesis: str = Field(min_length=1, max_length=600)
+    thesis_evidence: tuple[EvidenceReference, ...] = Field(min_length=1, max_length=3)
+    claims: tuple[SpecialistClaimWire, ...] = Field(min_length=1, max_length=6)
+    acknowledged_conflicts: tuple[EvidenceReference, ...] = Field(default=(), max_length=6)
 
 
 class JudgeWireOutput(StrictModel):
