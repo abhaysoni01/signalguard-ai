@@ -23,6 +23,7 @@ from app.data.providers import (
     UnconfiguredMarketDataProvider,
 )
 from app.evidence import EvidenceStore
+from app.forecasting.service import ForecastService
 from app.schemas import (
     CsvIngestRequest,
     CsvIngestResponse,
@@ -33,6 +34,10 @@ from app.schemas import (
     EvidenceIngestResponse,
     EvidenceSearchResponse,
     FreshnessState,
+    ForecastAvailabilityResponse,
+    ForecastEvaluationResponse,
+    ForecastMethodologyResponse,
+    ForecastResponse,
     HealthResponse,
     InstrumentType,
     PriceHistory,
@@ -210,6 +215,8 @@ def create_app(
     app.state.market_data_gateway = active_gateway
     app.state.market_data_gateways = gateways
     app.state.csv_provider = csv_provider
+    forecast_service = ForecastService(csv_provider)
+    app.state.forecast_service = forecast_service
     app.state.evidence_store = evidence_store
 
     @app.get("/healthz", response_model=HealthResponse, tags=["system"])
@@ -383,6 +390,55 @@ def create_app(
             raise HTTPException(status_code=404, detail="source_id was not found")
         passages = evidence_store.get_passages(source_id) or ()
         return SourceDetailResponse(source=source, passages=passages)
+
+    @app.get("/api/v1/forecasts/models", response_model=ForecastAvailabilityResponse, tags=["forecasting"])
+    async def forecast_models(
+        ticker: str = Query(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9&._-]+$"),
+    ) -> ForecastAvailabilityResponse:
+        return await forecast_service.availability(ticker)
+
+    @app.get("/api/v1/forecasts/forecast", response_model=ForecastResponse, tags=["forecasting"])
+    async def forecast(
+        ticker: str = Query(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9&._-]+$"),
+        model_id: Literal["logistic_regression", "historical_empirical_baseline"] = Query(
+            default="logistic_regression"
+        ),
+    ) -> ForecastResponse:
+        return await forecast_service.forecast(ticker, model_id=model_id)
+
+    @app.get("/api/v1/forecasts/evaluation", response_model=ForecastEvaluationResponse, tags=["forecasting"])
+    async def forecast_evaluation(
+        ticker: str = Query(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9&._-]+$"),
+    ) -> ForecastEvaluationResponse:
+        return await forecast_service.evaluation(ticker)
+
+    @app.get("/api/v1/forecasts/methodology", response_model=ForecastMethodologyResponse, tags=["forecasting"])
+    async def forecast_methodology() -> ForecastMethodologyResponse:
+        return ForecastMethodologyResponse(
+            event="At the as-of close, whether the selected stock's price return exceeds NIFTY 50's over the next 20 common trading sessions.",
+            horizon_sessions=20,
+            feature_definitions={
+                "daily_return": "Daily percentage change in the selected common price basis.",
+                "volatility_20d": "Annualized standard deviation of the latest 20 daily stock price returns.",
+                "rsi_14": "14-session simple-average relative strength index; flat windows map to 50.",
+                "ma_ratio_20d": "Latest stock close divided by its 20-session simple moving average.",
+                "ma_ratio_50d": "Latest stock close divided by its 50-session simple moving average.",
+                "momentum_5d": "Five-session stock price return.",
+                "momentum_20d": "Twenty-session stock price return.",
+                "relative_performance_20d": "Stock trailing 20-session price return minus benchmark trailing 20-session price return.",
+                "volume_change": "Daily percentage change in reported stock volume.",
+                "beta_60d": "Rolling stock/benchmark return covariance divided by benchmark return variance; needs 30 observations.",
+            },
+            validation="Expanding chronological walk-forward, 20-session test blocks, and a 20-session embargo that purges overlapping target horizons. Scaler fitting occurs within each training fold. Model selection is not performed on final evaluation data.",
+            data_rights_policy="Every model and empirical estimator checks affirmative source training rights before fitting. Synthetic and NSE data without explicit training permission are not eligible.",
+            limitations=(
+                "Predictions are price-return comparisons, not total returns; dividends are excluded.",
+                "Stock and benchmark use common trading dates and the same price field: adjusted close only when both sources provide it completely, otherwise close.",
+                "CSV license attestations are operator-supplied and are not independently verified.",
+                "Small datasets or class imbalance can make forecasts and metrics unavailable.",
+                "Feature associations do not imply causation; model probabilities are not LLM confidence.",
+            ),
+        )
 
     return app
 

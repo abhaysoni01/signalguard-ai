@@ -186,6 +186,120 @@ class HealthResponse(StrictModel):
     environment: str
 
 
+class ForecastStatus(StrEnum):
+    AVAILABLE = "available"
+    UNAVAILABLE = "unavailable"
+
+
+class ForecastValidationStatus(StrEnum):
+    NOT_EVALUATED = "not_evaluated"
+    WALK_FORWARD = "walk_forward"
+    INSUFFICIENT_HISTORY = "insufficient_history"
+
+
+class FeatureContribution(StrictModel):
+    feature: str = Field(min_length=1, max_length=64)
+    value: float = Field(allow_inf_nan=False)
+    contribution_to_logit: float = Field(allow_inf_nan=False)
+    interpretation: str = Field(max_length=240)
+
+
+class ForecastSourceProvenance(StrictModel):
+    source_id: str
+    provider_id: str
+    source_url: HttpUrl | None = None
+    content_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+    training_permitted: bool
+
+
+class ForecastResponse(StrictModel):
+    status: ForecastStatus
+    ticker: Ticker
+    benchmark: str = Field(min_length=1, max_length=32)
+    event: str = Field(min_length=1, max_length=240)
+    forecast_horizon_sessions: int = Field(default=20, ge=20, le=20)
+    as_of: datetime
+    generated_at: datetime
+    model_id: str
+    methodology: str
+    probability: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    quantitative_model_probability: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    llm_confidence: None = None
+    source_ids: tuple[str, ...] = ()
+    source_provenance: tuple[ForecastSourceProvenance, ...] = ()
+    price_basis: str = "unavailable"
+    data_freshness: FreshnessState
+    data_mode: DataMode
+    validation_status: ForecastValidationStatus
+    important_features: tuple[FeatureContribution, ...] = ()
+    uncertainty: str
+    limitations: tuple[str, ...] = ()
+
+    @field_validator("as_of", "generated_at")
+    @classmethod
+    def timestamps_are_aware(cls, value: datetime) -> datetime:
+        _require_aware(value)
+        return value
+
+    @model_validator(mode="after")
+    def probability_consistency(self) -> "ForecastResponse":
+        if self.status == ForecastStatus.UNAVAILABLE and self.probability is not None:
+            raise ValueError("unavailable forecasts cannot contain a probability")
+        if self.status == ForecastStatus.AVAILABLE and self.probability is None:
+            raise ValueError("available forecasts must contain a probability")
+        if self.probability != self.quantitative_model_probability:
+            raise ValueError("probabilities must be quantitative model values")
+        return self
+
+
+class ForecastModelAvailability(StrictModel):
+    model_id: str
+    available: bool
+    training_permitted: bool
+    detail: str
+
+
+class ForecastAvailabilityResponse(StrictModel):
+    models: tuple[ForecastModelAvailability, ...]
+    required_event: str
+    forecast_horizon_sessions: int = 20
+    current_training_data_available: bool
+
+
+class ForecastMetrics(StrictModel):
+    brier_score: float = Field(ge=0, le=1, allow_inf_nan=False)
+    log_loss: float = Field(ge=0, allow_inf_nan=False)
+    directional_accuracy: float = Field(ge=0, le=1, allow_inf_nan=False)
+    calibration_error: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    sample_count: int = Field(ge=1)
+    fold_count: int = Field(ge=1)
+
+
+class ModelEvaluationResult(StrictModel):
+    model_id: str
+    status: ForecastValidationStatus
+    metrics: ForecastMetrics | None = None
+    detail: str
+
+
+class ForecastEvaluationResponse(StrictModel):
+    ticker: Ticker
+    benchmark: str
+    horizon_sessions: int = 20
+    evaluation_method: str
+    model_selection_separate_from_evaluation: bool = True
+    results: tuple[ModelEvaluationResult, ...]
+
+
+class ForecastMethodologyResponse(StrictModel):
+    event: str
+    horizon_sessions: int
+    feature_definitions: dict[str, str]
+    validation: str
+    data_rights_policy: str
+    limitations: tuple[str, ...]
+
+
 class EvidencePassage(StrictModel):
     passage_id: str = Field(min_length=1, max_length=128)
     source_id: str = Field(min_length=1, max_length=128)

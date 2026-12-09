@@ -4,7 +4,7 @@ SignalGuard AI is an educational financial research desk. It does not provide in
 
 ## Phase 2 status
 
-Phase 1’s FastAPI skeleton and gateway are preserved. Phase 2 adds an official NSE MCP historical OHLCV adapter, a licensed CSV adapter, source provenance, document ingestion, and keyword retrieval. No forecasts, agent debate, portfolio allocation, or dashboard are implemented in this phase. Provider failures remain explicit; the system does not substitute synthetic prices.
+Phase 1’s FastAPI skeleton and gateway are preserved. Phase 2 adds an official NSE MCP historical OHLCV adapter, a licensed CSV adapter, source provenance, document ingestion, and keyword retrieval. Phase 3 adds deterministic quantitative features, rights-gated historical and logistic forecasting, and purged chronological walk-forward evaluation. Multi-agent debate, portfolio allocation, and the full dashboard are not implemented yet. Provider failures remain explicit; the system does not substitute synthetic prices.
 
 Synthetic fixtures are isolated to tests. They must never be presented as actual competition data or forecasts.
 
@@ -15,6 +15,25 @@ Synthetic fixtures are isolated to tests. They must never be presented as actual
 - **Evidence documents and pasted news**: JSON text and UTF-8/PDF upload are supported. Source URLs are provenance metadata only and are never fetched. URLs must use HTTPS and an allowlisted host. The default allowlist covers NSE, BSE, RBI, and SEBI domains; configure `EVIDENCE_ALLOWED_HOSTS` to include company investor-relations domains. Operator attests display/retention/processing rights. All document text is untrusted, even if its source is allowlisted.
 
 The app does not train models in Phase 2. Do not assume that public availability grants training, processing, display, or redistribution rights. No provider API keys are required for the built-in adapters.
+
+### Forecasting and training eligibility
+
+Forecasts are available only when both the selected stock and `NIFTY50` index CSV records are loaded, the operator explicitly attests to display and training rights for both, both histories are historical (not synthetic), and there are enough aligned observations and both target classes. CSV rights are not independently verified. NSE MCP records always declare `training_permitted=false` and cannot be used by the forecasting engine. If eligible historical data is missing, the API returns `status=unavailable` and a null probability. No competition forecast or model performance is reported until eligible official data is supplied.
+
+The event is whether the selected stock's price return exceeds NIFTY 50's over the next 20 common trading sessions. Returns use adjusted close only when both histories provide it for all common dates; otherwise both use close. These are price returns, not total returns, and exclude dividends. Features include daily return, 20-session annualized rolling volatility, 14-session RSI, 20/50-session moving-average ratios, 5/20-session momentum, 20-session relative performance, volume change, and rolling beta when enough observations exist.
+
+The primary trained model is standardized logistic regression. A historical empirical frequency baseline is available as a comparator. Each estimator checks training permission before fitting. The logistic scaler is inside the fitted pipeline, so each walk-forward fold fits preprocessing on training observations only. Evaluation uses expanding chronological folds, 20-session test blocks, and a 20-session embargo to purge overlapping target horizons. It reports Brier score, log loss, directional accuracy, and expected calibration error only when at least 30 out-of-sample observations exist. The model is fixed in advance; evaluation results are not used to select it. Fitted models and evaluation outputs are cached in process by source fingerprint so requests do not repeatedly fit the same dataset.
+
+Logistic feature contributions are standardized coefficient contributions to the model logit. They are descriptive associations and do not establish causation. The quantitative probability field is separate from LLM confidence; Phase 3 does not call an LLM. Neural networks are not implemented and TensorFlow/PyTorch are not dependencies.
+
+Forecast endpoints:
+
+- `GET /api/v1/forecasts/models?ticker=RELIANCE` — model availability and training eligibility.
+- `GET /api/v1/forecasts/forecast?ticker=RELIANCE&model_id=logistic_regression` — structured 20-session forecast or explicit unavailability.
+- `GET /api/v1/forecasts/evaluation?ticker=RELIANCE` — actual walk-forward metrics when eligible; otherwise metric values are absent.
+- `GET /api/v1/forecasts/methodology` — event, feature definitions, validation and limitations.
+
+To make these endpoints eligible, ingest permitted stock and benchmark CSV files through `POST /api/v1/market-data/csv`. Use `ticker=RELIANCE` with `instrument_type=equity`, and `ticker=NIFTY50` with `instrument_type=index`. Both rights records must affirm display, in-memory retention, and training permission. The API's standard `/docs` page shows the request schemas.
 
 ## Local setup
 
@@ -70,4 +89,4 @@ Cloud Run configuration is in `deploy/cloudrun-service.yaml`. Configure secrets 
 
 ## AI disclosure
 
-AI coding assistant: OpenAI Codex with GPT-6 assisted Phase 1 and Phase 2 implementation. Gemini inference was not used for either phase.
+AI coding assistant: OpenAI Codex with GPT-6 assisted Phase 1, Phase 2, and Phase 3 implementation. Gemini inference was not used in these phases.
