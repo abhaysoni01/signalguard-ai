@@ -97,7 +97,7 @@ async def main() -> int:
     print("fixture=fictional; no real company or market event")
     if args.specialist_only:
         return 0 if preflight_ok else 1
-    return 0 if result and result.telemetry.request_count > 0 and result.status.value in {"complete", "partial"} else 1
+    return 0 if result and result.telemetry.request_count > 0 and result.status.value == "complete" else 1
 
 
 if __name__ == "__main__":
