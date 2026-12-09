@@ -228,6 +228,7 @@ class ForecastService:
                     source_url=history.source_url,
                     content_sha256=history.content_sha256,
                     training_permitted=history.training_permitted is True,
+                    third_party_processing_permitted=history.third_party_processing_permitted is True,
                 )
                 for history in (stock, benchmark)
             ),

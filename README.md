@@ -2,9 +2,9 @@
 
 SignalGuard AI is an educational financial research desk. It does not provide investment advice, promise returns, or execute trades.
 
-## Phase 2 status
+## Implemented phases
 
-Phase 1’s FastAPI skeleton and gateway are preserved. Phase 2 adds an official NSE MCP historical OHLCV adapter, a licensed CSV adapter, source provenance, document ingestion, and keyword retrieval. Phase 3 adds deterministic quantitative features, rights-gated historical and logistic forecasting, and purged chronological walk-forward evaluation. Multi-agent debate, portfolio allocation, and the full dashboard are not implemented yet. Provider failures remain explicit; the system does not substitute synthetic prices.
+Phase 1’s FastAPI skeleton and gateway are preserved. Phase 2 adds an official NSE MCP historical OHLCV adapter, a licensed CSV adapter, source provenance, document ingestion, and keyword retrieval. Phase 3 adds deterministic quantitative features, rights-gated historical and logistic forecasting, and purged chronological walk-forward evaluation. Phase 4 adds specialist debate, an independent Judge, and citation checks. Portfolio allocation and the full dashboard are not implemented yet. Provider failures remain explicit; the system does not substitute synthetic prices.
 
 Synthetic fixtures are isolated to tests. They must never be presented as actual competition data or forecasts.
 
@@ -14,7 +14,7 @@ Synthetic fixtures are isolated to tests. They must never be presented as actual
 - **CSV (`csv`)**: accepts supplied historical data only with an operator attestation that display and in-memory retention are permitted. The ingestion path does not independently validate a license and does not fetch the cited URL. Training and third-party processing rights are tracked separately. CSV is kept in process memory only.
 - **Evidence documents and pasted news**: JSON text and UTF-8/PDF upload are supported. Source URLs are provenance metadata only and are never fetched. URLs must use HTTPS and an allowlisted host. The default allowlist covers NSE, BSE, RBI, and SEBI domains; configure `EVIDENCE_ALLOWED_HOSTS` to include company investor-relations domains. Operator attests display/retention/processing rights. All document text is untrusted, even if its source is allowlisted.
 
-The app does not train models in Phase 2. Do not assume that public availability grants training, processing, display, or redistribution rights. No provider API keys are required for the built-in adapters.
+No research model training occurs in Phase 4. Do not assume public availability grants training, processing, display, or redistribution rights. Built-in market data adapters do not require API keys.
 
 ### Forecasting and training eligibility
 
@@ -34,6 +34,26 @@ Forecast endpoints:
 - `GET /api/v1/forecasts/methodology` — event, feature definitions, validation and limitations.
 
 To make these endpoints eligible, ingest permitted stock and benchmark CSV files through `POST /api/v1/market-data/csv`. Use `ticker=RELIANCE` with `instrument_type=equity`, and `ticker=NIFTY50` with `instrument_type=index`. Both rights records must affirm display, in-memory retention, and training permission. The API's standard `/docs` page shows the request schemas.
+
+### Multi-agent research
+
+`POST /api/v1/research/analyses` accepts a ticker and retrieves bounded evidence from the existing store. Bull, Bear, and Risk analyses run concurrently within the Gemini concurrency limit. One bounded call produces cross-agent rebuttals, then an independent Judge reviews original evidence and arguments; a separate semantic citation audit reviews their claims. Normal execution makes six Gemini calls (three specialist calls, one rebuttal, one Judge, one citation audit). Retries are bounded. Actual attempts, elapsed time, and token usage returned by Google are recorded when available.
+
+Evidence packets are capped by passage count, characters, and prompt bytes. Evidence is sent to Gemini only when its source explicitly permits third-party processing. A quantitative forecast is included only when every underlying source permits third-party processing. An unavailable or restricted forecast is never replaced with an LLM probability; the Judge schema has no probability field.
+
+Citation checks verify source and passage IDs, exact quotations, and numerical values. The independent semantic review classifies support as supported, partially supported, unsupported, or uncertain; it is fallible and is not proof. Unsupported claims are excluded from final claim groups or explicitly flagged in argument inspection. A source URL does not authenticate pasted content.
+
+Evidence is untrusted data. Basic prompt-injection patterns quarantine the entire source before retrieval. Prompts prohibit following embedded instructions; Gemini receives no tools, arbitrary network access, command execution, or credentials. Results and reusable analysis cache are bounded and process-local.
+
+Research endpoints:
+
+- `GET /api/v1/research/provider` — Gemini key/model configuration; reachability is checked during generation.
+- `POST /api/v1/research/analyses` with `{"ticker":"RELIANCE"}` — run the analysis.
+- `GET /api/v1/research/analyses/{analysis_id}` — retrieve the report.
+- `GET /api/v1/research/analyses/{analysis_id}/arguments` — inspect specialist arguments and rebuttals.
+- `GET /api/v1/research/analyses/{analysis_id}/citations` — inspect citation checks and evidence quality.
+
+Use only evidence whose terms permit third-party processing. NSE data is not eligible. Keep Gemini credentials local or in Secret Manager.
 
 ## Local setup
 
@@ -76,7 +96,7 @@ All request bodies are limited to 6 MB. Evidence uploads are limited to 5 MB, 40
 
 ## Configuration and secrets
 
-`.env.example` is a reference and is not automatically loaded. Set environment variables in the shell or deployment environment. Never commit `.env` or credentials. `GEMINI_API_KEY` remains reserved for a later phase and is not used here. `MARKET_DATA_PROVIDER` selects `unconfigured`, `csv`, or `nse_mcp`; `NSE_MCP_DISPLAY_PERMITTED` defaults to false; `EVIDENCE_ALLOWED_HOSTS` is a comma-separated hostname allowlist. Caching defaults to disabled.
+`.env.example` is a reference. For local development, `python-dotenv` loads `.env` with process environment variables taking precedence; `.env` is ignored by Git. Never commit credentials. `GEMINI_API_KEY` and `GEMINI_MODEL` configure Gemini. Timeouts, retries, and concurrency are bounded by `GEMINI_TIMEOUT_SECONDS`, `GEMINI_MAX_RETRIES`, and `GEMINI_MAX_CONCURRENCY`. In Cloud Run use Secret Manager. `MARKET_DATA_PROVIDER` selects `unconfigured`, `csv`, or `nse_mcp`; `NSE_MCP_DISPLAY_PERMITTED` defaults to false; `EVIDENCE_ALLOWED_HOSTS` is a comma-separated hostname allowlist. Market data caching defaults to disabled.
 
 ## Deployment
 
@@ -85,8 +105,8 @@ docker build -t signalguard-ai .
 docker run --rm -p 8080:8080 signalguard-ai
 ```
 
-Cloud Run configuration is in `deploy/cloudrun-service.yaml`. Configure secrets through Secret Manager if later phases add a provider that requires credentials. Review rights and networking settings before deployment.
+Cloud Run configuration is in `deploy/cloudrun-service.yaml`. Configure Gemini through Secret Manager before enabling research. Review data rights and networking settings before deployment.
 
 ## AI disclosure
 
-AI coding assistant: OpenAI Codex with GPT-6 assisted Phase 1, Phase 2, and Phase 3 implementation. Gemini inference was not used in these phases.
+AI coding assistant: OpenAI Codex with GPT-6 assisted Phases 1–4. Gemini is integrated as the Phase 4 application inference provider. The live Gemini integration test was not run in this checkout because `GEMINI_API_KEY` was not configured; provider behavior is covered by mocked integration tests. Test evidence is fictional and must not be presented as market information.

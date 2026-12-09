@@ -210,6 +210,7 @@ class ForecastSourceProvenance(StrictModel):
     source_url: HttpUrl | None = None
     content_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
     training_permitted: bool
+    third_party_processing_permitted: bool
 
 
 class ForecastResponse(StrictModel):
@@ -435,6 +436,7 @@ class SourceRecord(StrictModel):
     retention_permitted: bool | None = None
     third_party_processing_permitted: bool | None = None
     content_is_untrusted: bool = True
+    quarantine_reason: str | None = Field(default=None, max_length=240)
 
     @field_validator("ticker")
     @classmethod
@@ -458,4 +460,231 @@ class EvidenceBundle(StrictModel):
         if missing:
             raise ValueError(f"passages reference unknown source IDs: {sorted(missing)}")
         return self
+
+
+class AgentRole(StrEnum):
+    BULL = "bull"
+    BEAR = "bear"
+    RISK = "risk"
+
+
+class ClaimType(StrEnum):
+    FACT = "fact"
+    INTERPRETATION = "interpretation"
+    HYPOTHESIS = "hypothesis"
+
+
+class SupportStatus(StrEnum):
+    SUPPORTED = "supported"
+    PARTIALLY_SUPPORTED = "partially_supported"
+    UNSUPPORTED = "unsupported"
+    UNCERTAIN = "uncertain"
+
+
+class EvidenceReference(StrictModel):
+    source_id: str = Field(min_length=1, max_length=128)
+    passage_id: str = Field(min_length=1, max_length=128)
+    exact_quote: str = Field(min_length=1, max_length=800)
+
+
+class AgentClaim(StrictModel):
+    claim_id: str = Field(min_length=3, max_length=48, pattern=r"^(bull|bear|risk)-[1-9][0-9]?$" )
+    claim_type: ClaimType
+    statement: str = Field(min_length=1, max_length=600)
+    evidence: tuple[EvidenceReference, ...] = Field(min_length=1, max_length=3)
+
+
+class AgentAnalysis(StrictModel):
+    role: AgentRole
+    thesis: str = Field(min_length=1, max_length=600)
+    thesis_evidence: tuple[EvidenceReference, ...] = Field(min_length=1, max_length=3)
+    claims: tuple[AgentClaim, ...] = Field(min_length=1, max_length=6)
+    acknowledged_conflicts: tuple[EvidenceReference, ...] = Field(default=(), max_length=6)
+
+    @model_validator(mode="after")
+    def claim_ids_match_role(self) -> "AgentAnalysis":
+        if len({claim.claim_id for claim in self.claims}) != len(self.claims):
+            raise ValueError("claim IDs must be unique within an agent")
+        if any(not claim.claim_id.startswith(f"{self.role.value}-") for claim in self.claims):
+            raise ValueError("claim IDs must use their agent role prefix")
+        return self
+
+
+class RebuttalStance(StrEnum):
+    AGREE = "agree"
+    DISAGREE = "disagree"
+    PARTIAL = "partial_agreement"
+
+
+class AgentRebuttal(StrictModel):
+    rebuttal_id: str = Field(min_length=1, max_length=48)
+    agent: AgentRole
+    target_agent: AgentRole
+    target_claim_id: str = Field(min_length=3, max_length=48)
+    stance: RebuttalStance
+    reasoning: str = Field(min_length=1, max_length=500)
+    evidence: tuple[EvidenceReference, ...] = Field(min_length=1, max_length=3)
+
+    @model_validator(mode="after")
+    def must_challenge_another_agent(self) -> "AgentRebuttal":
+        if self.agent == self.target_agent:
+            raise ValueError("rebuttals must target another agent")
+        return self
+
+
+class RebuttalRound(StrictModel):
+    rebuttals: tuple[AgentRebuttal, ...] = Field(min_length=1, max_length=12)
+
+
+class CitationAssessment(StrictModel):
+    item_id: str = Field(min_length=1, max_length=64)
+    status: SupportStatus
+    reasoning: str = Field(min_length=1, max_length=500)
+
+
+class CitationAssessmentBatch(StrictModel):
+    assessments: tuple[CitationAssessment, ...] = Field(max_length=64)
+
+    @model_validator(mode="after")
+    def assessment_ids_are_unique(self) -> "CitationAssessmentBatch":
+        ids = [item.item_id for item in self.assessments]
+        if len(ids) != len(set(ids)):
+            raise ValueError("citation review item IDs must be unique")
+        return self
+
+
+class JudgeDisagreement(StrictModel):
+    claim_ids: tuple[str, ...] = Field(min_length=2, max_length=4)
+    resolution: str = Field(min_length=1, max_length=400)
+    evidence: tuple[EvidenceReference, ...] = Field(min_length=1, max_length=4)
+
+
+class JudgeOutput(StrictModel):
+    thesis: str = Field(min_length=1, max_length=1000)
+    thesis_evidence: tuple[EvidenceReference, ...] = Field(min_length=1, max_length=4)
+    positive_claim_ids: tuple[str, ...] = Field(default=(), max_length=12)
+    negative_claim_ids: tuple[str, ...] = Field(default=(), max_length=12)
+    risk_claim_ids: tuple[str, ...] = Field(default=(), max_length=12)
+    resolved_disagreements: tuple[JudgeDisagreement, ...] = Field(default=(), max_length=8)
+    unresolved_disagreements: tuple[JudgeDisagreement, ...] = Field(default=(), max_length=8)
+    beginner_explanation: str = Field(min_length=1, max_length=1000)
+    beginner_evidence: tuple[EvidenceReference, ...] = Field(min_length=1, max_length=4)
+
+    @model_validator(mode="after")
+    def claim_groups_are_unique(self) -> "JudgeOutput":
+        all_ids = [*self.positive_claim_ids, *self.negative_claim_ids, *self.risk_claim_ids]
+        if len(all_ids) != len(set(all_ids)):
+            raise ValueError("Judge claim IDs must appear in only one final category")
+        return self
+
+
+class ResearchStatus(StrEnum):
+    COMPLETE = "complete"
+    PARTIAL = "partial"
+    UNAVAILABLE = "unavailable"
+    FAILED = "failed"
+
+
+class ResearchAgentResult(StrictModel):
+    role: AgentRole
+    analysis: AgentAnalysis | None = None
+    error_code: str | None = None
+    thesis_support_status: SupportStatus | None = None
+    thesis_presented: bool = False
+    thesis_review_reason: str | None = None
+
+
+class ValidatedClaim(StrictModel):
+    claim_id: str
+    agent: AgentRole
+    claim_type: ClaimType
+    statement: str
+    evidence: tuple[EvidenceReference, ...]
+    support_status: SupportStatus
+    deterministic_checks_passed: bool
+    semantic_review_reason: str
+    presented: bool
+
+
+class ValidatedRebuttal(StrictModel):
+    rebuttal: AgentRebuttal
+    support_status: SupportStatus
+    deterministic_checks_passed: bool
+    semantic_review_reason: str
+
+
+class ResearchCitation(StrictModel):
+    reference: EvidenceReference
+    source_type: SourceType
+    source_url: HttpUrl
+    title: str | None = None
+    published_at: datetime | None = None
+    verification_status: VerificationStatus
+    quotation_verified: bool
+    numerical_claim_check_passed: bool
+    source_authenticity_established: bool = False
+
+
+class ResearchTelemetry(StrictModel):
+    execution_time_ms: int = Field(ge=0)
+    request_count: int = Field(ge=0)
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    token_usage_available: bool
+    reused_cached_result: bool = False
+
+
+class ResearchAnalysisResponse(StrictModel):
+    analysis_id: str
+    ticker: str
+    status: ResearchStatus
+    thesis: str | None = None
+    thesis_support_status: SupportStatus | None = None
+    beginner_support_status: SupportStatus | None = None
+    positive_claim_ids: tuple[str, ...] = ()
+    negative_claim_ids: tuple[str, ...] = ()
+    risk_claim_ids: tuple[str, ...] = ()
+    resolved_disagreements: tuple[JudgeDisagreement, ...] = ()
+    unresolved_disagreements: tuple[JudgeDisagreement, ...] = ()
+    beginner_explanation: str | None = None
+    quantitative_forecast: ForecastResponse | None = None
+    forecast_note: str
+    agents: tuple[ResearchAgentResult, ...] = ()
+    rebuttals: tuple[ValidatedRebuttal, ...] = ()
+    claims: tuple[ValidatedClaim, ...] = ()
+    citations: tuple[ResearchCitation, ...] = ()
+    evidence_quality_notes: tuple[str, ...] = ()
+    telemetry: ResearchTelemetry
+    limitations: tuple[str, ...] = ()
+
+
+class ResearchRequest(StrictModel):
+    ticker: Ticker
+
+    @field_validator("ticker")
+    @classmethod
+    def uppercase_ticker(cls, value: str) -> str:
+        return value.upper()
+
+
+class LLMProviderStatus(StrictModel):
+    provider_id: str = "gemini"
+    configured: bool
+    available: bool | None
+    model: str
+    detail: str
+    connection_checked: bool = False
+
+
+class ResearchArgumentsResponse(StrictModel):
+    analysis_id: str
+    agents: tuple[ResearchAgentResult, ...]
+    rebuttals: tuple[ValidatedRebuttal, ...]
+    claims: tuple[ValidatedClaim, ...]
+
+
+class ResearchCitationsResponse(StrictModel):
+    analysis_id: str
+    citations: tuple[ResearchCitation, ...]
+    evidence_quality_notes: tuple[str, ...]
 

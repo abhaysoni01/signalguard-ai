@@ -1,4 +1,4 @@
-"""FastAPI application entry point for SignalGuard AI Phase 2."""
+"""FastAPI application entry point for SignalGuard AI."""
 
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ from app.data.providers import (
 )
 from app.evidence import EvidenceStore
 from app.forecasting.service import ForecastService
+from app.research.llm import GeminiProvider, LLMProvider
+from app.research.workflow import ResearchWorkflow
 from app.schemas import (
     CsvIngestRequest,
     CsvIngestResponse,
@@ -44,6 +46,11 @@ from app.schemas import (
     PriceHistoryRequest,
     ProviderListResponse,
     ProviderStatus,
+    LLMProviderStatus,
+    ResearchAnalysisResponse,
+    ResearchArgumentsResponse,
+    ResearchCitationsResponse,
+    ResearchRequest,
     SourceDetailResponse,
     SourceRecord,
     SourceType,
@@ -174,7 +181,10 @@ def _extract_upload_text(filename: str, content_type: str | None, raw: bytes) ->
 
 
 def create_app(
-    *, settings: Settings | None = None, gateway: MarketDataGateway | None = None
+    *,
+    settings: Settings | None = None,
+    gateway: MarketDataGateway | None = None,
+    llm_provider: LLMProvider | None = None,
 ) -> FastAPI:
     app_settings = settings or get_settings()
     unconfigured = UnconfiguredMarketDataProvider()
@@ -211,13 +221,24 @@ def create_app(
         description="Evidence-first financial research for education; no trade execution.",
     )
     app.add_middleware(RequestBodyLimitMiddleware)
+
+    async def close_research_provider() -> None:
+        close = getattr(research_provider, "aclose", None)
+        if close is not None:
+            await close()
+
+    app.router.on_shutdown.append(close_research_provider)
     app.state.settings = app_settings
     app.state.market_data_gateway = active_gateway
     app.state.market_data_gateways = gateways
     app.state.csv_provider = csv_provider
     forecast_service = ForecastService(csv_provider)
     app.state.forecast_service = forecast_service
+    research_provider = llm_provider or GeminiProvider(app_settings)
+    research_workflow = ResearchWorkflow(research_provider, forecast_service)
     app.state.evidence_store = evidence_store
+    app.state.research_workflow = research_workflow
+    app.state.llm_provider = research_provider
 
     @app.get("/healthz", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:
@@ -438,6 +459,44 @@ def create_app(
                 "Small datasets or class imbalance can make forecasts and metrics unavailable.",
                 "Feature associations do not imply causation; model probabilities are not LLM confidence.",
             ),
+        )
+
+    @app.get("/api/v1/research/provider", response_model=LLMProviderStatus, tags=["research"])
+    async def research_provider_status() -> LLMProviderStatus:
+        return research_provider.status()
+
+    @app.post("/api/v1/research/analyses", response_model=ResearchAnalysisResponse, tags=["research"])
+    async def run_research(request: ResearchRequest) -> ResearchAnalysisResponse:
+        return await research_workflow.run(request.ticker, evidence_store)
+
+    @app.get("/api/v1/research/analyses/{analysis_id}", response_model=ResearchAnalysisResponse, tags=["research"])
+    async def get_research(analysis_id: str) -> ResearchAnalysisResponse:
+        result = research_workflow.get(analysis_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="analysis_id was not found")
+        return result
+
+    @app.get("/api/v1/research/analyses/{analysis_id}/arguments", response_model=ResearchArgumentsResponse, tags=["research"])
+    async def get_research_arguments(analysis_id: str) -> ResearchArgumentsResponse:
+        result = research_workflow.get(analysis_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="analysis_id was not found")
+        return ResearchArgumentsResponse(
+            analysis_id=result.analysis_id,
+            agents=result.agents,
+            rebuttals=result.rebuttals,
+            claims=result.claims,
+        )
+
+    @app.get("/api/v1/research/analyses/{analysis_id}/citations", response_model=ResearchCitationsResponse, tags=["research"])
+    async def get_research_citations(analysis_id: str) -> ResearchCitationsResponse:
+        result = research_workflow.get(analysis_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="analysis_id was not found")
+        return ResearchCitationsResponse(
+            analysis_id=result.analysis_id,
+            citations=result.citations,
+            evidence_quality_notes=result.evidence_quality_notes,
         )
 
     return app

@@ -6,7 +6,13 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 
+from dotenv import load_dotenv
 from pydantic import SecretStr
+
+
+# Local development convenience; deployment environment variables take precedence.
+# Existing .env is ignored by Git and its contents are never logged or returned.
+load_dotenv(override=False)
 
 DEFAULT_EVIDENCE_ALLOWED_HOSTS = (
     "nseindia.com",
@@ -55,6 +61,9 @@ class Settings:
     cache_ttl_seconds: int = 0
     gemini_model: str = "gemini-flash"
     gemini_api_key: SecretStr | None = None
+    gemini_timeout_seconds: float = 45.0
+    gemini_max_retries: int = 1
+    gemini_max_concurrency: int = 2
     nse_mcp_display_permitted: bool = False
     evidence_allowed_hosts: tuple[str, ...] = DEFAULT_EVIDENCE_ALLOWED_HOSTS
 
@@ -89,6 +98,9 @@ class Settings:
             cache_ttl_seconds=_bounded_int("CACHE_TTL_SECONDS", 0, 0, 86400),
             gemini_model=model,
             gemini_api_key=SecretStr(raw_key) if raw_key else None,
+            gemini_timeout_seconds=_bounded_float("GEMINI_TIMEOUT_SECONDS", 45.0, 1.0, 180.0),
+            gemini_max_retries=_bounded_int("GEMINI_MAX_RETRIES", 1, 0, 2),
+            gemini_max_concurrency=_bounded_int("GEMINI_MAX_CONCURRENCY", 2, 1, 4),
             nse_mcp_display_permitted=os.getenv("NSE_MCP_DISPLAY_PERMITTED", "false").strip().lower()
             in {"1", "true", "yes"},
             evidence_allowed_hosts=hosts,

@@ -99,8 +99,23 @@ class EvidenceStore:
             return None
         return self._passages.get(source_id, ())
 
+    def iter_sources(self):
+        """Return a stable bounded snapshot for local security screening."""
+        return tuple((source, self._passages.get(source_id, ())) for source_id, source in self._sources.items())
+
+    def quarantine_source(self, source_id: str, reason: str) -> SourceRecord | None:
+        source = self._sources.get(source_id)
+        if source is None:
+            return None
+        quarantined = source.model_copy(update={
+            "verification_status": VerificationStatus.QUARANTINED,
+            "quarantine_reason": reason[:240],
+        })
+        self._sources[source_id] = quarantined
+        return quarantined
+
     def search(
-        self, query: str, *, ticker: str | None = None, limit: int = 10
+        self, query: str, *, ticker: str | None = None, limit: int = 10, include_global: bool = False
     ) -> tuple[EvidenceSearchHit, ...]:
         query_terms = self._tokens(query)
         if not query_terms:
@@ -108,7 +123,9 @@ class EvidenceStore:
         ticker_filter = ticker.upper() if ticker else None
         documents: list[tuple[SourceRecord, EvidencePassage, list[str]]] = []
         for source_id, source in self._sources.items():
-            if ticker_filter and source.ticker != ticker_filter:
+            if source.verification_status == VerificationStatus.QUARANTINED:
+                continue
+            if ticker_filter and source.ticker != ticker_filter and not (include_global and source.ticker is None):
                 continue
             if source.display_permitted is not True:
                 continue
