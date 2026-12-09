@@ -5,10 +5,13 @@ from __future__ import annotations
 from datetime import date, datetime
 from io import BytesIO
 from pathlib import PurePath
+from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pypdf import PdfReader
 
 from app.config import Settings, get_settings
@@ -229,6 +232,8 @@ def create_app(
         description="Evidence-first financial research for education; no trade execution.",
     )
     app.add_middleware(RequestBodyLimitMiddleware)
+    static_dir = Path(__file__).resolve().parent / "static"
+    app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
 
     async def close_research_provider() -> None:
         close = getattr(research_provider, "aclose", None)
@@ -251,6 +256,10 @@ def create_app(
     app.state.research_workflow = research_workflow
     app.state.shock_lab = shock_lab
     app.state.llm_provider = research_provider
+
+    @app.get("/", include_in_schema=False)
+    async def frontend() -> FileResponse:
+        return FileResponse(static_dir / "index.html")
 
     @app.get("/healthz", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:

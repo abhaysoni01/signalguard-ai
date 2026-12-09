@@ -1,0 +1,177 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f2e9">
+  <meta name="description" content="Evidence-first educational financial research, forecasts, market shock review and paper risk sizing.">
+  <title>SignalGuard AI — Separate signal from noise</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script defer src="/assets/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to research workspace</a>
+  <svg class="symbol-library" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-radar" viewBox="0 0 160 160"><circle cx="80" cy="80" r="61" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="80" cy="80" r="42" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="80" cy="80" r="22" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M80 12v136M12 80h136M32 32l96 96m0-96L32 128" fill="none" stroke="currentColor" stroke-width=".7" opacity=".48"/><path d="M80 80 128 34a62 62 0 0 1 11 25Z" fill="currentColor" opacity=".27"/><circle cx="111" cy="54" r="4" fill="currentColor"/><circle cx="57" cy="95" r="2.5" fill="currentColor"/></symbol>
+    <symbol id="icon-evidence" viewBox="0 0 100 100"><path d="M23 13h39l17 17v57H23z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M62 13v19h17M35 48h32M35 59h24" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="69" cy="72" r="15" fill="none" stroke="currentColor" stroke-width="2"/><path d="m62 72 5 5 10-12" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="icon-debate" viewBox="0 0 120 90"><path d="M11 12h37v26H28l-10 9v-9h-7zm61 0h37v26H92l10 9v-9h-8zM42 59h37v21H63l-9 8v-8H42z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M49 25h21m-28 44h19" stroke="currentColor" stroke-width="2" stroke-dasharray="3 4"/></symbol>
+    <symbol id="icon-shock" viewBox="0 0 120 100"><circle cx="60" cy="50" r="9" fill="currentColor"/><circle cx="60" cy="50" r="23" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="60" cy="50" r="39" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4"/><path d="M60 11V2m0 96v-9M21 50H7m106 0H99m-67-28-8-8m76 76-8-8m0-60 8-8M24 86l8-8" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="icon-risk" viewBox="0 0 120 100"><path d="M18 79h84M26 71V49h18v22M51 71V27h18v44M76 71V40h18v31" fill="none" stroke="currentColor" stroke-width="2"/><path d="m22 38 22-12 17 11 31-22" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="92" cy="15" r="4" fill="currentColor"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <a class="brand" href="#research" aria-label="SignalGuard AI home">
+      <svg class="brand-mark" viewBox="0 0 48 48" role="img" aria-label="Radar target mark"><circle cx="24" cy="24" r="19"/><circle cx="24" cy="24" r="12"/><circle cx="24" cy="24" r="4"/><path d="M24 24 39 9M24 2v7M2 24h7M24 39v7"/><circle class="mark-dot" cx="35" cy="14" r="2.6"/></svg>
+      <span class="brand-word">signalguard<span class="brand-ai"> AI</span></span>
+    </a>
+    <div class="topbar-right">
+      <span class="descriptor">RESEARCH DESK <span class="descriptor-sep">/</span> EDUCATIONAL USE</span>
+      <button class="status-pill" id="global-status" type="button" aria-label="Refresh system status"><span class="status-dot"></span><span id="global-status-label">Checking system</span><span class="refresh-mark" aria-hidden="true">↻</span></button>
+    </div>
+  </header>
+
+  <nav class="section-nav" aria-label="Research workspace sections">
+    <a href="#research" aria-current="location">Research</a>
+    <a href="#forecasting">Forecasting</a>
+    <a href="#committee">AI Committee</a>
+    <a href="#shock-lab">Market Shock</a>
+    <a href="#portfolio">Portfolio</a>
+    <a href="#system-status">System Status</a>
+  </nav>
+
+  <main id="main" class="shell">
+    <section id="research" class="hero-section section-anchor">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-square"></span> SIGNALGUARD AI <span class="eyebrow-slash">/</span> FINANCIAL INTELLIGENCE LAB</p>
+        <h1>Separate signal<br>from <span>noise.</span></h1>
+        <p class="hero-deck">Evidence-first research, quantitative context and risk-aware paper analysis. Built for research. <strong>Not speculation.</strong></p>
+        <form id="research-form" class="research-command" autocomplete="off">
+          <label for="ticker-input">Company ticker</label>
+          <div class="command-row">
+            <div class="ticker-input-wrap"><span aria-hidden="true">⌕</span><input id="ticker-input" name="ticker" value="RELIANCE" maxlength="32" pattern="[A-Za-z0-9&._-]+" aria-describedby="ticker-help" required></div>
+            <button class="button button-primary" type="submit">Run research <span aria-hidden="true">↗</span></button>
+          </div>
+          <p id="ticker-help" class="microcopy">Analysis uses only evidence supplied to this workspace. No live data is invented.</p>
+        </form>
+      </div>
+      <div class="hero-visual" aria-label="Signal detection radar graphic">
+        <div class="radar-label radar-label-top">SCAN FIELD <span>01—06</span></div>
+        <svg class="radar-art" viewBox="0 0 160 160" aria-hidden="true"><use href="#icon-radar"/></svg>
+        <div class="radar-crosshair" aria-hidden="true"></div>
+        <div class="radar-coordinate coordinate-a">N 19°04′<br>E 72°52′</div>
+        <div class="radar-coordinate coordinate-b">SIG / 0.82</div>
+        <div class="radar-label radar-label-bottom"><span class="radar-status-dot"></span> EVIDENCE FILTER <span>ACTIVE</span></div>
+      </div>
+      <div class="hero-index"><span>01</span><span>RESEARCH DESK</span><span class="index-line"></span><span id="hero-dataset-state">DATASET NOT CONNECTED</span></div>
+    </section>
+
+    <section class="source-band" aria-label="Evidence input and search">
+      <div class="source-band-heading">
+        <div><p class="eyebrow">SOURCE DESK / 01</p><h2>Bring evidence<br>to the table.</h2></div>
+        <svg class="motif evidence-motif" viewBox="0 0 100 100" aria-hidden="true"><use href="#icon-evidence"/></svg>
+        <p class="source-intro">Paste a permitted source or upload a report. Text stays untrusted until assessed; a URL alone does not verify it.</p>
+      </div>
+      <div class="source-input-area">
+        <form id="evidence-form" class="evidence-form">
+          <div class="form-grid two-col">
+            <label>Source title<input name="title" maxlength="240" required placeholder="Quarterly results announcement"></label>
+            <label>Company ticker<input name="ticker" maxlength="32" placeholder="RELIANCE"></label>
+            <label class="span-two">Source URL<input name="source_url" type="url" required placeholder="https://... (allowlisted HTTPS host)"></label>
+            <label>Source type<select name="source_type"><option value="financial_report">Financial report</option><option value="exchange_announcement">Exchange announcement</option><option value="filing">Filing</option><option value="macro_publication">Macro publication</option><option value="news">News</option><option value="sentiment">Sentiment</option><option value="other">Other</option></select></label>
+            <label>Published at (optional)<input name="published_at" type="datetime-local"></label>
+            <label class="span-two">Passage text<textarea name="text" rows="4" maxlength="120000" required placeholder="Paste the source text you are permitted to process..."></textarea></label>
+          </div>
+          <details class="rights-details"><summary>Data rights attestation <span>REQUIRED</span></summary>
+            <label class="check-row"><input name="operator_attested" type="checkbox" required> I have reviewed and attest to these rights for this submitted source.</label>
+            <div class="check-grid"><label><input name="display_permitted" type="checkbox" required> Display permitted</label><label><input name="retention_permitted" type="checkbox" required> Temporary retention permitted</label><label><input name="third_party_processing_permitted" type="checkbox" required> Third-party processing permitted</label><label><input name="training_permitted" type="checkbox"> Model training permitted</label></div>
+            <label class="license-field">License / rights reference<input name="license_reference" maxlength="512" required placeholder="License URL or agreement reference"></label>
+          </details>
+          <div class="form-actions"><button class="button button-dark" type="submit">Add source <span aria-hidden="true">＋</span></button><label class="upload-label button button-outline">Upload report <input id="evidence-file" type="file" accept=".pdf,.txt,.text,application/pdf,text/plain"></label><span id="evidence-feedback" class="form-feedback" role="status"></span></div>
+        </form>
+        <div class="evidence-retrieval">
+          <form id="evidence-search-form" class="search-form"><label for="evidence-query">Search submitted sources</label><div class="search-row"><input id="evidence-query" name="q" placeholder="Search terms" maxlength="200" required><button class="button button-outline" type="submit">Search</button></div><label class="search-ticker-label">Ticker filter<input id="evidence-search-ticker" maxlength="32" placeholder="Optional ticker"></label></form>
+          <div id="evidence-results" class="evidence-results" aria-live="polite"><p class="empty-inline">Source passages and provenance will appear here.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="forecasting" class="workspace-section section-anchor">
+      <div class="section-heading"><div><p class="eyebrow">QUANTITATIVE INTELLIGENCE / 02</p><h2>Forecasting, with receipts.</h2></div><button id="refresh-forecast" class="button button-outline" type="button">Refresh forecast <span aria-hidden="true">↻</span></button></div>
+      <div class="forecast-layout">
+        <div class="forecast-main analytical-surface">
+          <div class="surface-topline"><span id="forecast-status" class="status-tag status-neutral">AWAITING REQUEST</span><span class="mono meta" id="forecast-timestamp">—</span></div>
+          <div class="probability-block"><div><p class="eyebrow">20-SESSION OUTPERFORMANCE PROBABILITY</p><div id="forecast-probability" class="probability-value">—<span>%</span></div></div><div id="forecast-probability-visual" class="probability-visual" aria-hidden="true"><div class="probability-ring"><span>?</span></div><span class="probability-axis">NO SUPPORTED MODEL OUTPUT</span></div></div>
+          <p id="forecast-event" class="forecast-event">Probability is unavailable until eligible, permitted historical data is loaded.</p>
+          <div class="feature-wrap"><h3>Feature contributions</h3><div id="feature-contributions" class="feature-list"><p class="empty-inline">No model contributions available.</p></div></div>
+          <div class="forecast-provenance"><h3>Data provenance</h3><div id="forecast-provenance"><p class="empty-inline">Data source provenance will be displayed with a supported forecast.</p></div></div>
+        </div>
+        <aside class="forecast-side">
+          <div class="benchmark-panel">
+            <div class="panel-kicker"><span>PRICE HISTORY / COMMON BASIS</span><span id="history-source" class="mono">CSV</span></div>
+            <div id="comparison-chart" class="comparison-chart"><p class="empty-inline">Load eligible stock and NIFTY 50 history to compare normalized closes.</p></div>
+            <div class="chart-legend"><span><i class="legend-stock"></i><b id="chart-stock-label">Stock</b></span><span><i class="legend-benchmark"></i>NIFTY 50</span></div>
+          </div>
+          <div class="metrics-panel"><div class="panel-kicker"><span>WALK-FORWARD VALIDATION</span><span class="mono">NO LOOKAHEAD</span></div><div id="evaluation-results" class="evaluation-results"><p class="empty-inline">No evaluation metrics available yet.</p></div></div>
+          <details class="methodology-panel"><summary>Method and limitations</summary><div id="methodology-detail"><p>Methodology loads from the backend.</p></div></details>
+        </aside>
+      </div>
+    </section>
+
+    <section id="committee" class="workspace-section committee-section section-anchor">
+      <div class="section-heading"><div><p class="eyebrow">RESEARCH COMMITTEE / 03</p><h2>Three views. One evidence record.</h2></div><div class="committee-callout"><svg class="motif" viewBox="0 0 120 90" aria-hidden="true"><use href="#icon-debate"/></svg><span>Independent arguments<br>then one Judge.</span></div></div>
+      <div id="judge-verdict" class="judge-verdict"><div class="judge-label"><span class="judge-stamp">J</span><div><p class="eyebrow">INDEPENDENT JUDGE</p><span id="judge-support" class="status-tag status-neutral">NO ANALYSIS</span></div></div><div class="judge-copy"><h3 id="judge-thesis">Run a research analysis to convene the committee.</h3><p id="judge-beginner">The Judge reviews the agents against the cited source passages.</p><div id="judge-disagreements" class="disagreement-list"></div></div></div>
+      <div id="agent-desk" class="agent-desk">
+        <article class="agent-pane agent-bull"><div class="agent-top"><span class="agent-glyph">↑</span><div><p class="eyebrow">SPECIALIST / 01</p><h3>Bull</h3></div><span class="agent-status" id="agent-status-bull">WAITING</span></div><p class="agent-direction">Growth drivers and positive evidence.</p><div id="agent-bull" class="agent-claims"><p class="empty-inline">Awaiting research.</p></div></article>
+        <article class="agent-pane agent-bear"><div class="agent-top"><span class="agent-glyph">−</span><div><p class="eyebrow">SPECIALIST / 02</p><h3>Bear</h3></div><span class="agent-status" id="agent-status-bear">WAITING</span></div><p class="agent-direction">Downside cases, weaknesses and valuation concerns.</p><div id="agent-bear" class="agent-claims"><p class="empty-inline">Awaiting research.</p></div></article>
+        <article class="agent-pane agent-risk"><div class="agent-top"><span class="agent-glyph">◇</span><div><p class="eyebrow">SPECIALIST / 03</p><h3>Risk</h3></div><span class="agent-status" id="agent-status-risk">WAITING</span></div><p class="agent-direction">Uncertainty, data quality and exposure.</p><div id="agent-risk" class="agent-claims"><p class="empty-inline">Awaiting research.</p></div></article>
+      </div>
+      <div class="debate-section"><div class="debate-heading"><p class="eyebrow">ONE REBUTTAL ROUND</p><p>Agents challenge a claim, cite the record, and keep disagreement visible.</p></div><div id="rebuttal-timeline" class="rebuttal-timeline"><p class="empty-inline">Rebuttals appear after an analysis completes.</p></div></div>
+      <div class="research-disclosures" id="research-disclosures"><span>EDUCATIONAL RESEARCH ONLY</span><span>UNVERIFIED SOURCE ≠ FALSE CLAIM</span><span>NO TRADE EXECUTION</span></div>
+    </section>
+
+    <section id="shock-lab" class="shock-section section-anchor">
+      <div class="shock-header"><div><p class="eyebrow">SIGNALGUARD / SHOCK LAB 04</p><h2>Inject an event.<br><span>Test the boundary.</span></h2><p>Accepted evidence can trigger an isolated committee rerun. Quarantined or rejected input cannot rewrite the baseline.</p></div><svg class="shock-graphic" viewBox="0 0 120 100" aria-hidden="true"><use href="#icon-shock"/></svg></div>
+      <div class="shock-body">
+        <form id="shock-form" class="shock-form">
+          <div class="shock-baseline mono"><span>BASELINE ANALYSIS</span><strong id="shock-baseline-id">Run research first</strong></div>
+          <label>Event ticker<input id="shock-ticker" maxlength="32" value="RELIANCE" required></label>
+          <label>Event category<select id="shock-type"><option value="macro_event">Macroeconomic change</option><option value="exchange_announcement">Exchange announcement</option><option value="financial_report">Financial report</option><option value="filing">Filing</option><option value="macro_publication">Macro publication</option><option value="news">News</option><option value="other">Other / adversarial text</option></select></label>
+          <label>Event passage<textarea id="shock-text" rows="5" maxlength="8000" required placeholder="Submit the event text for security and corroboration review..."></textarea></label>
+          <div class="form-grid two-col"><label>Source URL (optional)<input id="shock-url" type="url" placeholder="https://... metadata only"></label><label>Source timestamp (optional)<input id="shock-time" type="datetime-local"></label><label>Source ID (optional)<input id="shock-source-id" maxlength="128" placeholder="Existing source ID"></label><label>Source name (optional)<input id="shock-source-name" maxlength="200" placeholder="Exchange, company IR, publication"></label></div>
+          <button class="button button-lime" type="submit">Submit to shock lab <span aria-hidden="true">↗</span></button><p class="microcopy">Unverified means quarantined, not necessarily false. A URL does not establish authenticity.</p>
+        </form>
+        <div id="shock-result" class="shock-result" aria-live="polite"><div class="shock-empty"><span class="shock-empty-number">04</span><p>Awaiting a shock event. Your baseline stays immutable.</p></div></div>
+      </div>
+    </section>
+
+    <section id="portfolio" class="workspace-section portfolio-section section-anchor">
+      <div class="section-heading"><div><p class="eyebrow">PAPER RISK WORKSPACE / 05</p><h2>Size risk. Keep cash visible.</h2></div><div class="paper-stamp"><span>NO ORDERS</span><span>PAPER ONLY</span></div></div>
+      <div class="portfolio-layout">
+        <form id="portfolio-form" class="portfolio-controls">
+          <div class="capital-control"><label for="capital-input">Virtual starting capital</label><div class="amount-input"><span>₹</span><input id="capital-input" type="number" min="1000" max="1000000000000" step="1000" value="1000000" required></div><p class="microcopy">Your stated scenario amount. No account or trade is created.</p></div>
+          <label>Tickers <span class="label-note">2–20, comma separated</span><input id="portfolio-tickers" maxlength="500" value="RELIANCE,TCS,INFY,HDFCBANK" required></label>
+          <label>History window <span id="lookback-value" class="mono">252 sessions</span><input id="lookback-input" type="range" min="60" max="756" step="21" value="252"></label>
+          <label>Max position weight <span id="weight-value" class="mono">25%</span><input id="weight-input" type="range" min="5" max="100" value="25"></label>
+          <label>Annual risk cap <span id="risk-value" class="mono">20%</span><input id="risk-input" type="range" min="5" max="75" value="20"></label>
+          <label>Hypothetical market decline <span id="decline-value" class="mono">−10%</span><input id="decline-input" type="range" min="1" max="80" value="10"></label>
+          <button class="button button-dark" type="submit">Calculate paper sizing <span aria-hidden="true">↗</span></button>
+          <p class="microcopy">Weights use inverse historical volatility and covariance. The scenario assumes an equal decline across held positions; it is not a prediction.</p>
+        </form>
+        <div class="portfolio-output" id="portfolio-output" aria-live="polite"><div class="portfolio-empty"><svg class="motif risk-motif" viewBox="0 0 120 100" aria-hidden="true"><use href="#icon-risk"/></svg><h3>Portfolio awaits eligible history.</h3><p>Load licensed historical CSV data for the selected tickers through the market data API. No allocation is shown when history is missing or synthetic.</p></div></div>
+      </div>
+    </section>
+
+    <section id="system-status" class="system-section section-anchor">
+      <div class="section-heading"><div><p class="eyebrow">RUNTIME / 06</p><h2>Know what is available.</h2></div><button id="refresh-status" class="button button-outline" type="button">Refresh status <span aria-hidden="true">↻</span></button></div>
+      <div class="system-grid"><div class="system-summary"><div class="system-state-mark" id="system-state-mark">?</div><div><p class="eyebrow">SYSTEM MODE</p><h3 id="system-state-title">Checking</h3><p id="system-state-copy">Provider, market data and evidence availability load from the service.</p></div></div><div id="system-details" class="system-details"><p class="empty-inline">Status details will appear after the health check.</p></div></div>
+      <details class="endpoint-details"><summary>Connected API routes</summary><ul><li>Research: <code>POST /api/v1/research/analyses</code></li><li>Forecast: <code>GET /api/v1/forecasts/forecast</code>, <code>/evaluation</code>, <code>/methodology</code></li><li>Sources: <code>POST /api/v1/evidence</code>, <code>POST /api/v1/evidence/upload</code>, <code>GET /api/v1/evidence/search</code></li><li>Market shock: <code>POST /api/v1/research/analyses/{id}/shocks</code></li><li>Paper portfolio: <code>POST /api/v1/portfolios/paper-simulations</code></li></ul></details>
+    </section>
+
+    <footer class="footer"><a class="footer-brand" href="#research">signalguard<span> AI</span></a><p>Separate signal from noise.</p><p class="footer-disclaimer">For educational purposes only. Not investment advice. Historical performance does not predict future results. No trades are executed.</p><span class="mono footer-meta">RESEARCH DESK / LOCAL INSTANCE</span></footer>
+  </main>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

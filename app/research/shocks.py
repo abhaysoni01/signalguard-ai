@@ -108,6 +108,7 @@ class MarketShockLab:
         audit = ShockAuditRecord(
             event_id=event_id, analysis_id=analysis_id, content_sha256=digest,
             source_id=event.source_id, source_url=event.source_url, source_timestamp=event.source_timestamp,
+            source_name=event.source_name,
             received_at=received, classification=assessment, affected_claim_ids=affected,
             original_thesis=baseline.thesis, revised_thesis=after.thesis,
             forecast_change_reason=reason, agent_disagreements=after.unresolved_disagreements,
@@ -221,6 +222,7 @@ class MarketShockLab:
             event_id=event_id, content_sha256=digest, classification=classification,
             reason_codes=tuple(dict.fromkeys(reasons)), explanation=explanation,
             ticker=event.ticker, event_type=event.event_type, source_url=event.source_url,
+            source_name=event.source_name,
             source_timestamp=event.source_timestamp, corroborating_source_ids=tuple(independent_ids),
             corroboration_status=("independently_corroborated" if len(independent_ids) >= 2 else "insufficient_independent_support"),
             detected_signals=tuple(dict.fromkeys(signals)),

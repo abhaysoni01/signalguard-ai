@@ -80,7 +80,7 @@ python -m pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/healthz`, `http://127.0.0.1:8000/api/v1/market-data/providers`, or the OpenAPI docs at `/docs`.
+Open `http://127.0.0.1:8000/` for the Modernist Lab research desk, `http://127.0.0.1:8000/healthz` for health, or `/docs` for the OpenAPI reference. The UI is served by FastAPI and uses the existing `/api/v1` endpoints; no separate frontend build is required. Market forecasts and portfolio simulations remain unavailable until appropriately licensed historical CSV data has been loaded. Gemini-backed research requires a configured key and network access. The UI does not execute or submit real trades.
 
 Run Gemini checks using `python scripts/gemini_diagnostics.py` and `python scripts/gemini_live_smoke.py`. Diagnostics try plain text, minimal Pydantic JSON, the raw AgentAnalysis schema, and the production-compatible schema, printing only sanitized exception metadata and usage counts. The end-to-end script sends a labeled fictional fixture through the real multi-agent workflow and reports provider diagnostics, not source text or secrets. Both load the standard `.env` through application config and exit without a request if the key is absent. Test fixtures are not market evidence.
 
@@ -125,4 +125,4 @@ Cloud Run configuration is in `deploy/cloudrun-service.yaml`. Configure Gemini t
 
 ## AI disclosure
 
-AI coding assistant: OpenAI Codex with GPT-6 assisted Phases 1–5 and backend paper portfolio work. Gemini is the replaceable application inference provider. Network-restricted execution cannot complete the live Gemini diagnostics; run the two local diagnostic scripts above from a network-enabled environment. Mocked provider/workflow tests cover successful and failed responses. Test evidence is fictional and must not be presented as market information.
+AI coding assistant: OpenAI Codex with GPT-6 assisted Phases 1–6, including the Modernist Lab UI and paper portfolio work. Gemini is the replaceable application inference provider. Network-restricted execution cannot complete the live Gemini diagnostics; run the two local diagnostic scripts above from a network-enabled environment. Mocked provider/workflow tests cover successful and failed responses. Test evidence is fictional and must not be presented as market information.

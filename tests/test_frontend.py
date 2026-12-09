@@ -1,0 +1,24 @@
+"""Smoke tests for the bundled Modernist Lab frontend."""
+
+import httpx
+import pytest
+
+from app.config import Settings
+from app.main import create_app
+
+
+@pytest.mark.asyncio
+async def test_frontend_and_assets_are_served() -> None:
+    app = create_app(settings=Settings(gemini_api_key=None))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        page = await client.get("/")
+        css = await client.get("/assets/styles.css")
+        js = await client.get("/assets/app.js")
+
+    assert page.status_code == css.status_code == js.status_code == 200
+    assert "SignalGuard AI — Separate signal from noise" in page.text
+    assert "#C9EF55" in css.text
+    assert '"/api/v1/portfolios/paper-simulations"' in js.text
+    assert "Submit to shock lab" in page.text
+

@@ -1,7 +1,7 @@
 ﻿"""Deterministic long-only paper portfolio sizing from licensed historical price risk."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -34,6 +34,8 @@ class PaperPortfolioService:
                 return self._unavailable(request, now, f"{ticker} history is not historical market data; synthetic data is not eligible.")
             if history.display_permitted is not True or history.retention_permitted is not True:
                 return self._unavailable(request, now, f"Required display or retention permission is not attested for {ticker}.")
+            if any(bar.timestamp.astimezone(timezone.utc) > history.retrieved_at.astimezone(timezone.utc) + timedelta(minutes=5) for bar in history.bars):
+                return self._unavailable(request, now, f"{ticker} history contains data dated after retrieval; future-dated bars are excluded.")
             histories.append(history)
 
         all_adjusted = all(all(bar.adjusted_close is not None for bar in history.bars) for history in histories)
@@ -68,10 +70,17 @@ class PaperPortfolioService:
             variance = float(weights @ covariance @ weights)
             portfolio_vol = float(np.sqrt(max(variance, 0.0)))
 
+        paper_returns = returns.to_numpy(dtype=float) @ weights
+        nav = np.cumprod(1.0 + paper_returns)
+        rolling_20 = pd.Series(paper_returns).add(1).rolling(20).apply(np.prod, raw=True).sub(1).dropna()
+        worst_20 = float(rolling_20.min()) if not rolling_20.empty else None
+        historical_max_drawdown = float((pd.Series(nav) / pd.Series(nav).cummax() - 1).min())
+
         allocations = tuple(
             PaperPortfolioAllocation(
                 ticker=ticker,
                 weight=float(weight),
+                value_amount=float(weight * request.starting_capital),
                 historical_annualized_volatility=float(vol),
                 source_id=history.source_id,
             )
@@ -85,6 +94,8 @@ class PaperPortfolioService:
             generated_at=now,
             allocations=allocations,
             cash_weight=max(0.0, 1.0 - invested),
+            starting_capital=request.starting_capital,
+            currency="INR",
             historical_annualized_volatility=portfolio_vol,
             max_single_position_weight=request.max_single_position_weight,
             lookback_sessions=request.lookback_sessions,
@@ -92,6 +103,14 @@ class PaperPortfolioService:
             data_mode=DataMode.HISTORICAL,
             price_basis=price_column,
             source_ids=tuple(history.source_id for history in histories),
+            worst_observed_daily_return_pct=float(paper_returns.min()),
+            worst_observed_20_session_return_pct=worst_20,
+            historical_max_drawdown_pct=historical_max_drawdown,
+            hypothetical_market_decline_pct=request.hypothetical_market_decline_pct,
+            hypothetical_loss_amount=float(request.starting_capital * invested * abs(request.hypothetical_market_decline_pct)),
+            hypothetical_remaining_value=float(request.starting_capital * (1.0 - invested * abs(request.hypothetical_market_decline_pct))),
+            sector_exposure_available=False,
+            sector_exposure_detail="Sector classifications are unavailable because the market dataset contains no sector metadata.",
             detail="Educational inverse-volatility paper sizing with a covariance-based historical risk cap; no orders were created.",
             limitations=(
                 "Historical risk does not guarantee future risk or returns.",
@@ -126,9 +145,12 @@ class PaperPortfolioService:
         return PaperPortfolioResponse(
             portfolio_id=f"paper:{uuid4().hex}", status=PortfolioStatus.UNAVAILABLE,
             generated_at=now, allocations=(), cash_weight=1,
+            starting_capital=request.starting_capital,
+            currency="INR",
             historical_annualized_volatility=None,
             max_single_position_weight=request.max_single_position_weight,
             lookback_sessions=request.lookback_sessions, aligned_return_observations=observations,
             data_mode=DataMode.UNAVAILABLE, price_basis=basis, source_ids=(), detail=detail,
+            hypothetical_market_decline_pct=request.hypothetical_market_decline_pct,
             limitations=("No paper weights are produced when eligible history is unavailable.",),
         )

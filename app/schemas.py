@@ -746,6 +746,7 @@ class EvidenceTrustAssessment(StrictModel):
     explanation: str
     ticker: str
     event_type: SourceType
+    source_name: str | None = Field(default=None, max_length=200)
     source_url: HttpUrl | None = None
     source_timestamp: datetime | None = None
     corroborating_source_ids: tuple[str, ...] = ()
@@ -772,6 +773,7 @@ class ShockAuditRecord(StrictModel):
     content_sha256: str
     source_id: str | None = None
     source_url: HttpUrl | None = None
+    source_name: str | None = Field(default=None, max_length=200)
     source_timestamp: datetime | None = None
     received_at: datetime
     classification: EvidenceTrustAssessment
@@ -811,8 +813,10 @@ class PortfolioStatus(StrEnum):
 class PaperPortfolioRequest(StrictModel):
     tickers: tuple[Ticker, ...] = Field(min_length=2, max_length=20)
     lookback_sessions: int = Field(default=252, ge=60, le=756)
+    starting_capital: float = Field(default=1_000_000, ge=1_000, le=1_000_000_000_000, allow_inf_nan=False)
     max_single_position_weight: float = Field(default=0.25, gt=0, le=1, allow_inf_nan=False)
     risk_target_annualized_volatility: float | None = Field(default=0.20, gt=0, le=0.75, allow_inf_nan=False)
+    hypothetical_market_decline_pct: float = Field(default=-0.10, ge=-0.80, lt=0, allow_inf_nan=False)
 
     @field_validator("tickers")
     @classmethod
@@ -826,6 +830,7 @@ class PaperPortfolioRequest(StrictModel):
 class PaperPortfolioAllocation(StrictModel):
     ticker: str
     weight: float = Field(ge=0, le=1, allow_inf_nan=False)
+    value_amount: float = Field(ge=0, allow_inf_nan=False)
     historical_annualized_volatility: float = Field(gt=0, allow_inf_nan=False)
     source_id: str
 
@@ -836,6 +841,8 @@ class PaperPortfolioResponse(StrictModel):
     generated_at: datetime
     allocations: tuple[PaperPortfolioAllocation, ...] = ()
     cash_weight: float = Field(default=1, ge=0, le=1, allow_inf_nan=False)
+    starting_capital: float = Field(ge=1_000, allow_inf_nan=False)
+    currency: str = "INR"
     historical_annualized_volatility: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     max_single_position_weight: float
     lookback_sessions: int
@@ -843,6 +850,14 @@ class PaperPortfolioResponse(StrictModel):
     data_mode: DataMode = DataMode.UNAVAILABLE
     price_basis: str = "unavailable"
     source_ids: tuple[str, ...] = ()
+    worst_observed_daily_return_pct: float | None = Field(default=None, allow_inf_nan=False)
+    worst_observed_20_session_return_pct: float | None = Field(default=None, allow_inf_nan=False)
+    historical_max_drawdown_pct: float | None = Field(default=None, allow_inf_nan=False)
+    hypothetical_market_decline_pct: float
+    hypothetical_loss_amount: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    hypothetical_remaining_value: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    sector_exposure_available: bool = False
+    sector_exposure_detail: str = "Sector metadata was not supplied."
     detail: str
     limitations: tuple[str, ...] = ()
 
