@@ -59,11 +59,14 @@ class Settings:
     provider_max_retries: int = 1
     provider_retry_delay_seconds: float = 0.1
     cache_ttl_seconds: int = 0
-    gemini_model: str = "gemini-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_api_key: SecretStr | None = None
     gemini_timeout_seconds: float = 45.0
     gemini_max_retries: int = 1
-    gemini_max_concurrency: int = 2
+    gemini_max_concurrency: int = 1
+    gemini_min_request_interval_seconds: float = 6.0
+    gemini_max_rpm: int = 10
+    gemini_daily_request_budget: int = 100
     nse_mcp_display_permitted: bool = False
     evidence_allowed_hosts: tuple[str, ...] = DEFAULT_EVIDENCE_ALLOWED_HOSTS
 
@@ -77,7 +80,7 @@ class Settings:
         provider = os.getenv("MARKET_DATA_PROVIDER", "unconfigured").strip().lower()
         if not provider or len(provider) > 64:
             raise ValueError("MARKET_DATA_PROVIDER must contain 1 to 64 characters")
-        model = os.getenv("GEMINI_MODEL", "gemini-flash").strip()
+        model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
         if not model or len(model) > 128:
             raise ValueError("GEMINI_MODEL must contain 1 to 128 characters")
         raw_key = os.getenv("GEMINI_API_KEY")
@@ -100,7 +103,10 @@ class Settings:
             gemini_api_key=SecretStr(raw_key) if raw_key else None,
             gemini_timeout_seconds=_bounded_float("GEMINI_TIMEOUT_SECONDS", 45.0, 1.0, 180.0),
             gemini_max_retries=_bounded_int("GEMINI_MAX_RETRIES", 1, 0, 2),
-            gemini_max_concurrency=_bounded_int("GEMINI_MAX_CONCURRENCY", 2, 1, 4),
+            gemini_max_concurrency=_bounded_int("GEMINI_MAX_CONCURRENCY", 1, 1, 4),
+            gemini_min_request_interval_seconds=_bounded_float("GEMINI_MIN_REQUEST_INTERVAL_SECONDS", 6.0, 6.0, 120.0),
+            gemini_max_rpm=_bounded_int("GEMINI_MAX_RPM", 10, 1, 10),
+            gemini_daily_request_budget=_bounded_int("GEMINI_DAILY_REQUEST_BUDGET", 100, 1, 500),
             nse_mcp_display_permitted=os.getenv("NSE_MCP_DISPLAY_PERMITTED", "false").strip().lower()
             in {"1", "true", "yes"},
             evidence_allowed_hosts=hosts,

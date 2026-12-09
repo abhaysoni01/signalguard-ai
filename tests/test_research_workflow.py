@@ -258,6 +258,25 @@ async def test_rate_limits_and_malformed_provider_failures_are_sanitized() -> No
     assert "API key" not in str(result.model_dump(mode="json"))
 
 
+@pytest.mark.asyncio
+async def test_tokens_from_malformed_generations_are_recorded_before_validation() -> None:
+    class MalformedWithUsage(ScriptedProvider):
+        async def generate_structured(self, *, system_instruction, prompt, response_model):
+            raise LLMProviderError(
+                "malformed_response", attempts=2,
+                diagnostic={"validation_errors": [{"field": "claims", "type": "missing", "message": "field required"}]},
+                input_tokens=21, output_tokens=14,
+            )
+
+    store, ref = evidence_store()
+    result = await ResearchWorkflow(MalformedWithUsage(ref), FakeForecastService()).run("TESTCO", store)
+    assert result.status == ResearchStatus.FAILED
+    assert result.telemetry.request_count == 6
+    assert result.telemetry.input_tokens == 63
+    assert result.telemetry.output_tokens == 42
+    assert result.telemetry.token_usage_available
+
+
 def test_deterministic_citation_validation_checks_ids_exact_quotes_and_numbers() -> None:
     store, ref = evidence_store()
     valid = validate_references(store, (ref,), claim_text="Revenue increased by 12 percent.")

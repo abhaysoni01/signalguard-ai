@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from google import genai
 from google.genai import types
 from app.config import Settings
-from app.research.llm import GeminiProvider, gemini_response_json_schema
+from app.research.llm import GeminiProvider, LLMProviderError, gemini_response_json_schema
 from app.schemas import AgentAnalysis
 
 
@@ -49,6 +49,12 @@ async def main() -> int:
     try:
         for name, prompt, schema in cases:
             try:
+                interval = max(settings.gemini_min_request_interval_seconds, 60.0 / settings.gemini_max_rpm)
+                await provider._request_gate.reserve(
+                    minimum_interval_seconds=interval,
+                    daily_budget=settings.gemini_daily_request_budget,
+                )
+                provider.request_attempts += 1
                 config = types.GenerateContentConfig(temperature=0, max_output_tokens=512)
                 if schema is MinimalJson or schema is AgentAnalysis:
                     config.response_mime_type = "application/json"
@@ -68,6 +74,8 @@ async def main() -> int:
                 print(f"{name}: success; response_chars={len(text)}; input_tokens={getattr(usage, 'prompt_token_count', None)}; output_tokens={getattr(usage, 'candidates_token_count', None)}")
             except Exception as exc:
                 print(f"{name}: error={redacted_diagnostic(provider, exc)}")
+                if isinstance(exc, LLMProviderError) and exc.code == "daily_budget_exhausted":
+                    break
     finally:
         await client.aio.aclose()
     return 0

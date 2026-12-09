@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.config import Settings
-from app.research.llm import GeminiProvider, LLMProviderError, gemini_response_json_schema
+from app.research.llm import GeminiProvider, GeminiRequestGate, LLMProviderError, gemini_response_json_schema
 from app.schemas import AgentAnalysis, AgentRole, ClaimType, EvidenceReference
 
 
@@ -42,13 +42,17 @@ class FakeClient:
 
 
 def provider_for(client, *, retries=0, concurrency=2):
+    class ImmediateTestGate:
+        async def reserve(self, **kwargs):
+            return None
+
     provider = GeminiProvider(Settings(
         gemini_api_key="test-secret-do-not-print",
-        gemini_model="model-for-test",
+        gemini_model="gemini-test-model",
         gemini_max_retries=retries,
         gemini_max_concurrency=concurrency,
         gemini_timeout_seconds=2,
-    ))
+    ), request_gate=ImmediateTestGate())
     provider._client = client
     return provider
 
@@ -72,6 +76,7 @@ async def test_genai_adapter_parses_pydantic_output_and_records_actual_usage() -
     assert client.kwargs["config"].response_json_schema["type"] == "object"
     assert client.kwargs["config"].response_schema is None
     assert client.kwargs["config"].http_options is None
+    assert client.kwargs["model"] == "gemini-test-model"
 
 
 def test_gemini_wire_schema_removes_only_unsupported_json_schema_keywords() -> None:
@@ -198,4 +203,83 @@ async def test_provider_concurrency_is_bounded() -> None:
         for i in range(3)
     ))
     assert client.max_in_flight == 1
+
+
+@pytest.mark.asyncio
+async def test_invalid_response_is_repaired_once_with_specific_feedback_and_usage():
+    class RepairClient(FakeClient):
+        def __init__(self):
+            super().__init__()
+            self.responses = [
+                SimpleNamespace(text='{"role":"bull"}', usage_metadata=SimpleNamespace(prompt_token_count=11, candidates_token_count=7)),
+                SimpleNamespace(text=structured_json(), usage_metadata=SimpleNamespace(prompt_token_count=13, candidates_token_count=9)),
+            ]
+            self.prompts = []
+
+        async def generate_content(self, **kwargs):
+            self.calls += 1
+            self.kwargs = kwargs
+            self.prompts.append(kwargs["contents"])
+            return self.responses.pop(0)
+
+    client = RepairClient()
+    provider = provider_for(client)
+    provider.capture_diagnostic_responses = True
+    result = await provider.generate_structured(system_instruction="Only fixtures.", prompt="Fictional fixture.", response_model=AgentAnalysis)
+    assert result.attempts == 2
+    assert result.input_tokens == 24
+    assert result.output_tokens == 16
+    assert "thesis" in client.prompts[1]
+    assert "validation" in client.prompts[1].lower()
+    assert provider.response_diagnostics[0]["validation_errors"]
+    assert provider.response_diagnostics[-1]["validation_errors"] == []
+    assert "test-secret-do-not-print" not in str(provider.response_diagnostics)
+
+
+@pytest.mark.asyncio
+async def test_request_gate_enforces_interval_and_daily_budget():
+    gate = GeminiRequestGate(minimum_interval_seconds=0.02, daily_budget=2)
+    started = asyncio.get_running_loop().time()
+    await gate.reserve(minimum_interval_seconds=0.02, daily_budget=2)
+    await gate.reserve(minimum_interval_seconds=0.02, daily_budget=2)
+    assert asyncio.get_running_loop().time() - started >= 0.018
+    with pytest.raises(LLMProviderError, match="daily_budget_exhausted"):
+        await gate.reserve(minimum_interval_seconds=0.02, daily_budget=2)
+
+
+@pytest.mark.asyncio
+async def test_second_invalid_response_fails_without_losing_generated_token_usage():
+    invalid = SimpleNamespace(text='{"role":"unknown"}', usage_metadata=SimpleNamespace(prompt_token_count=9, candidates_token_count=5))
+    client = FakeClient(response=invalid)
+    provider = provider_for(client)
+    with pytest.raises(LLMProviderError) as error:
+        await provider.generate_structured(system_instruction="test", prompt="fixture", response_model=AgentAnalysis)
+    assert error.value.code == "malformed_response"
+    assert error.value.attempts == 2
+    assert error.value.input_tokens == 18
+    assert error.value.output_tokens == 10
+    assert error.value.diagnostic["validation_errors"]
+
+
+@pytest.mark.asyncio
+async def test_malformed_model_identifier_is_rejected_without_network_call():
+    provider = GeminiProvider(Settings(gemini_api_key="test-secret", gemini_model="not-a-gemini-model"))
+    with pytest.raises(LLMProviderError) as error:
+        await provider.generate_structured(system_instruction="", prompt="fixture", response_model=AgentAnalysis)
+    assert error.value.code == "invalid_model_identifier"
+    assert error.value.attempts == 0
+    assert provider.request_attempts == 0
+
+
+def test_gemini_rate_and_daily_budget_configuration_is_bounded(monkeypatch):
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("GEMINI_MAX_RPM", "10")
+    monkeypatch.setenv("GEMINI_DAILY_REQUEST_BUDGET", "100")
+    settings = Settings.from_env()
+    assert settings.gemini_model == "gemini-3.5-flash-lite"
+    assert settings.gemini_max_rpm == 10
+    assert settings.gemini_daily_request_budget == 100
+    monkeypatch.setenv("GEMINI_MAX_RPM", "11")
+    with pytest.raises(ValueError, match="GEMINI_MAX_RPM"):
+        Settings.from_env()
 
