@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import time
 from types import SimpleNamespace
 
 import pytest
 
 from app.config import Settings
 from app.research.llm import GeminiProvider, GeminiRequestGate, LLMProviderError, gemini_response_json_schema
-from app.schemas import AgentAnalysis, AgentRole, ClaimType, EvidenceReference
+from app.research.wire_schemas import CitationAuditWireOutput, JudgeWireOutput, RebuttalWireRound
+from app.schemas import AgentAnalysis, AgentRole, CitationAssessmentBatch, ClaimType, EvidenceReference, JudgeOutput
 
 
 def structured_json():
@@ -94,6 +97,28 @@ def test_gemini_wire_schema_removes_only_unsupported_json_schema_keywords() -> N
     assert "properties" in schema
     assert "required" in schema
     assert "pattern" in AgentAnalysis.model_json_schema()["$defs"]["AgentClaim"]["properties"]["claim_id"]
+
+
+def test_downstream_wire_schemas_avoid_nested_arrays_enums_and_references():
+    def collect_types(value):
+        if isinstance(value, dict):
+            output = [value.get("type")]
+            for child in value.values():
+                output.extend(collect_types(child))
+            return output
+        if isinstance(value, list):
+            return [item for child in value for item in collect_types(child)]
+        return []
+
+    for model in (RebuttalWireRound, JudgeWireOutput, CitationAuditWireOutput):
+        schema = gemini_response_json_schema(model)
+        flattened = json.dumps(schema)
+        assert '"type": "array"' not in flattened
+        assert "$ref" not in flattened
+        assert '"enum"' not in flattened
+        assert all(kind in {"object", "string", None} for kind in collect_types(schema))
+    assert len(json.dumps(gemini_response_json_schema(JudgeWireOutput))) < len(json.dumps(gemini_response_json_schema(JudgeOutput)))
+    assert len(json.dumps(gemini_response_json_schema(CitationAuditWireOutput))) < len(json.dumps(gemini_response_json_schema(CitationAssessmentBatch)))
 
 
 @pytest.mark.asyncio
@@ -239,10 +264,10 @@ async def test_invalid_response_is_repaired_once_with_specific_feedback_and_usag
 @pytest.mark.asyncio
 async def test_request_gate_enforces_interval_and_daily_budget():
     gate = GeminiRequestGate(minimum_interval_seconds=0.02, daily_budget=2)
-    started = asyncio.get_running_loop().time()
+    started = time.monotonic()
     await gate.reserve(minimum_interval_seconds=0.02, daily_budget=2)
     await gate.reserve(minimum_interval_seconds=0.02, daily_budget=2)
-    assert asyncio.get_running_loop().time() - started >= 0.018
+    assert time.monotonic() - started >= 0.018
     with pytest.raises(LLMProviderError, match="daily_budget_exhausted"):
         await gate.reserve(minimum_interval_seconds=0.02, daily_budget=2)
 

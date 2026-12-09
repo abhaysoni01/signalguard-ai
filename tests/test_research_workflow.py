@@ -12,13 +12,13 @@ from app.data.csv_provider import CsvMarketDataProvider
 from app.research.llm import LLMProviderError, LLMUsage
 from app.research.security import validate_references
 from app.research.workflow import ResearchWorkflow
+from app.research.wire_schemas import CitationAuditWireOutput, JudgeWireOutput, RebuttalWireRound
 from app.schemas import (
     AgentAnalysis,
     AgentClaim,
     AgentRebuttal,
     AgentRole,
     CitationAssessment,
-    CitationAssessmentBatch,
     ClaimType,
     DataMode,
     EvidencePassage,
@@ -26,9 +26,7 @@ from app.schemas import (
     ForecastStatus,
     FreshnessState,
     JudgeDisagreement,
-    JudgeOutput,
     LLMProviderStatus,
-    RebuttalRound,
     ResearchStatus,
     SourceRecord,
     SourceType,
@@ -85,11 +83,14 @@ class FakeForecastService:
 
 
 class ScriptedProvider:
-    def __init__(self, reference, *, fail_code=None, fabricated=False, unsupported_bear=False):
+    def __init__(self, reference, *, fail_code=None, fail_model=None, fabricated=False, unsupported_bear=False, invalid_rebuttal=False, fabricated_judge_citation=False):
         self.reference = reference
         self.fail_code = fail_code
+        self.fail_model = fail_model
         self.fabricated = fabricated
         self.unsupported_bear = unsupported_bear
+        self.invalid_rebuttal = invalid_rebuttal
+        self.fabricated_judge_citation = fabricated_judge_citation
         self.prompts = []
         self.calls = 0
         self._status = LLMProviderStatus(configured=True, available=True, model="mock-gemini", detail="mock")
@@ -102,6 +103,8 @@ class ScriptedProvider:
         self.prompts.append((system_instruction, prompt, response_model))
         if self.fail_code:
             raise LLMProviderError(self.fail_code, attempts=1)
+        if self.fail_model is response_model:
+            raise LLMProviderError("request_rejected", attempts=1, diagnostic={"http_status": 400, "provider_status": "INVALID_ARGUMENT"})
         if response_model is AgentAnalysis:
             role = next(role for role in AgentRole if f"Your specialist role: {role.value}" in prompt)
             cid = f"{role.value}-1"
@@ -124,44 +127,29 @@ class ScriptedProvider:
                     evidence=(reference,),
                 ),),
             )
-        elif response_model is RebuttalRound:
-            value = RebuttalRound(rebuttals=(AgentRebuttal(
-                rebuttal_id="rebuttal-1",
-                agent=AgentRole.BEAR,
-                target_agent=AgentRole.BULL,
-                target_claim_id="bull-1",
-                stance="partial_agreement",
-                reasoning="The same fixture labels its figures as fabricated, which limits the positive claim.",
-                evidence=(self.reference,),
-            ),))
-        elif response_model is JudgeOutput:
-            value = JudgeOutput(
+        elif response_model is RebuttalWireRound:
+            lines = ["bear|bull-1|partial_agreement|The fictional fixture labels its figures as fabricated.|C001"]
+            if self.invalid_rebuttal:
+                lines.append("risk|missing-claim|disagree|Unsupported target must be rejected.|C001")
+            value = RebuttalWireRound(rebuttals="\n".join(lines))
+        elif response_model is JudgeWireOutput:
+            value = JudgeWireOutput(
                 thesis="The fictional passage cannot establish real company performance.",
-                thesis_evidence=(self.reference,),
-                positive_claim_ids=("bull-1",),
-                negative_claim_ids=("bear-1",),
-                risk_claim_ids=("risk-1",),
-                resolved_disagreements=(JudgeDisagreement(
-                    claim_ids=("bull-1", "bear-1"),
-                    resolution="Treat the growth statement as fictional, not as company evidence.",
-                    evidence=(self.reference,),
-                ),),
+                thesis_citation_ids="C999" if self.fabricated_judge_citation else "C001",
+                positive_claim_ids="bull-1",
+                negative_claim_ids="bear-1",
+                risk_claim_ids="risk-1",
                 beginner_explanation="In plain terms, this made-up example is not evidence about a real company.",
-                beginner_evidence=(self.reference,),
+                beginner_citation_ids="C001",
+                disagreement_lines="bull-1,bear-1|Treat the growth statement as fictional, not as company evidence.|C001|resolved",
             )
-        elif response_model is CitationAssessmentBatch:
-            items = json.loads(prompt.split("Audit items JSON: ", 1)[1].split("\nAvailable passages JSON:", 1)[0])
-            value = CitationAssessmentBatch(assessments=tuple(
-                CitationAssessment(
-                    item_id=item["item_id"],
-                    status=(
-                        SupportStatus.UNSUPPORTED
-                        if self.unsupported_bear and item["item_id"] == "claim:bear-1"
-                        else SupportStatus.SUPPORTED
-                    ),
-                    reasoning="The exact quoted fixture supports this limited statement; its source remains unverified.",
-                ) for item in items
-            ))
+        elif response_model is CitationAuditWireOutput:
+            items = json.loads(prompt.split("Audit items: ", 1)[1].split("\nValidated citation registry:", 1)[0])
+            lines = []
+            for item in items:
+                unsupported = self.unsupported_bear and item["statement"].startswith("The test passage is explicitly fictional")
+                lines.append(f"{item['item_id']}|{'unsupported' if unsupported else 'supported'}|The exact quoted fixture is limited and remains unverified.")
+            value = CitationAuditWireOutput(assessment_lines="\n".join(lines))
         else:
             raise AssertionError(f"unexpected schema: {response_model}")
         return LLMUsage(value=value, attempts=1, input_tokens=40, output_tokens=20, elapsed_ms=2)
@@ -189,6 +177,52 @@ async def test_complete_workflow_runs_three_roles_debate_judge_and_semantic_audi
     assert result.telemetry.request_count == 6
     assert result.telemetry.input_tokens == 240
     assert all("no tools" in system.lower() for system, _, _ in provider.prompts)
+
+
+@pytest.mark.asyncio
+async def test_rebuttal_is_preserved_when_judge_schema_is_rejected(caplog) -> None:
+    store, ref = evidence_store()
+    provider = ScriptedProvider(ref, fail_model=JudgeWireOutput)
+    result = await ResearchWorkflow(provider, FakeForecastService()).run("TESTCO", store)
+    assert result.status == ResearchStatus.PARTIAL
+    assert result.thesis is None
+    assert len(result.rebuttals) == 1
+    assert result.rebuttals[0].support_status == SupportStatus.UNCERTAIN
+    assert result.telemetry.request_count == 5
+    assert "stage=judge" in caplog.text
+    assert "request_rejected" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_valid_rebuttals_survive_invalid_neighboring_record() -> None:
+    store, ref = evidence_store()
+    provider = ScriptedProvider(ref, invalid_rebuttal=True)
+    result = await ResearchWorkflow(provider, FakeForecastService()).run("TESTCO", store)
+    assert result.status == ResearchStatus.PARTIAL
+    assert len(result.rebuttals) == 1
+    assert result.rebuttals[0].rebuttal.target_claim_id == "bull-1"
+
+
+@pytest.mark.asyncio
+async def test_judge_and_rebuttal_survive_citation_audit_failure() -> None:
+    store, ref = evidence_store()
+    provider = ScriptedProvider(ref, fail_model=CitationAuditWireOutput)
+    result = await ResearchWorkflow(provider, FakeForecastService()).run("TESTCO", store)
+    assert result.status == ResearchStatus.PARTIAL
+    assert result.thesis is not None
+    assert len(result.rebuttals) == 1
+    assert any("Semantic citation review unavailable" in item for item in result.limitations)
+
+
+@pytest.mark.asyncio
+async def test_judge_cannot_invent_compact_citation_identifiers() -> None:
+    store, ref = evidence_store()
+    provider = ScriptedProvider(ref, fabricated_judge_citation=True)
+    result = await ResearchWorkflow(provider, FakeForecastService()).run("TESTCO", store)
+    assert result.status == ResearchStatus.PARTIAL
+    assert result.thesis is None
+    assert len(result.rebuttals) == 1
+    assert result.telemetry.request_count == 5
 
 
 @pytest.mark.asyncio
