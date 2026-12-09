@@ -20,6 +20,7 @@ class DataMode(StrEnum):
     HISTORICAL = "historical"
     SYNTHETIC = "synthetic"
     UNAVAILABLE = "unavailable"
+    NOT_APPLICABLE = "not_applicable"
 
 
 class FreshnessState(StrEnum):
@@ -32,7 +33,9 @@ class FreshnessState(StrEnum):
 class SourceType(StrEnum):
     PRICE_HISTORY = "price_history"
     FILING = "filing"
+    FINANCIAL_REPORT = "financial_report"
     EXCHANGE_ANNOUNCEMENT = "exchange_announcement"
+    MACRO_PUBLICATION = "macro_publication"
     NEWS = "news"
     SENTIMENT = "sentiment"
     MACRO_EVENT = "macro_event"
@@ -44,6 +47,11 @@ class VerificationStatus(StrEnum):
     VERIFIED = "verified"
     QUARANTINED = "quarantined"
     REJECTED = "rejected"
+
+
+class InstrumentType(StrEnum):
+    EQUITY = "equity"
+    INDEX = "index"
 
 
 def _require_aware(value: datetime | None) -> datetime | None:
@@ -59,6 +67,8 @@ class PriceHistoryRequest(StrictModel):
     ticker: Ticker
     start_date: date
     end_date: date
+    instrument_type: InstrumentType = InstrumentType.EQUITY
+    index_name: str | None = Field(default=None, min_length=1, max_length=80)
 
     @field_validator("ticker")
     @classmethod
@@ -69,6 +79,10 @@ class PriceHistoryRequest(StrictModel):
     def dates_are_ordered(self) -> "PriceHistoryRequest":
         if self.end_date < self.start_date:
             raise ValueError("end_date must be on or after start_date")
+        if self.instrument_type == InstrumentType.INDEX and not self.index_name:
+            raise ValueError("index_name is required for index history")
+        if self.instrument_type == InstrumentType.EQUITY and self.index_name is not None:
+            raise ValueError("index_name is only valid for index history")
         return self
 
 
@@ -99,10 +113,15 @@ class PriceBar(StrictModel):
 class ProviderStatus(StrictModel):
     provider_id: str = Field(min_length=1, max_length=64)
     configured: bool
+    available: bool = False
     connected: bool | None = None
     data_mode: DataMode = DataMode.UNAVAILABLE
     freshness: FreshnessState = FreshnessState.UNAVAILABLE
     latest_data_at: datetime | None = None
+    display_permitted: bool | None = None
+    training_permitted: bool | None = None
+    retention_permitted: bool | None = None
+    third_party_processing_permitted: bool | None = None
     detail: str = Field(default="", max_length=240)
 
     @field_validator("latest_data_at")
@@ -114,12 +133,20 @@ class ProviderStatus(StrictModel):
 class PriceHistory(StrictModel):
     ticker: Ticker
     benchmark: str | None = None
+    instrument_type: InstrumentType = InstrumentType.EQUITY
     provider_id: str
     source_id: str
+    source_url: HttpUrl | None = None
+    content_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
     retrieved_at: datetime
     data_mode: DataMode
     freshness: FreshnessState
+    adjustment_note: str | None = Field(default=None, max_length=300)
+    verification_status: VerificationStatus = VerificationStatus.PENDING
+    display_permitted: bool | None = None
+    training_permitted: bool | None = None
     retention_permitted: bool | None = None
+    third_party_processing_permitted: bool | None = None
     bars: tuple[PriceBar, ...]
 
     @field_validator("ticker")
@@ -146,6 +173,10 @@ class PriceHistory(StrictModel):
 class DataStatusResponse(StrictModel):
     provider: ProviderStatus
     cache_ttl_seconds: int = Field(ge=0)
+
+
+class ProviderListResponse(StrictModel):
+    providers: tuple[ProviderStatus, ...]
 
 
 class HealthResponse(StrictModel):
@@ -178,6 +209,99 @@ class EvidencePassage(StrictModel):
         return self
 
 
+class DataRightsAttestation(StrictModel):
+    """Operator-supplied rights record; it is not a legal verification."""
+
+    license_reference: str = Field(min_length=3, max_length=512)
+    display_permitted: bool
+    retention_permitted: bool
+    training_permitted: bool
+    third_party_processing_permitted: bool
+    operator_attested: bool
+
+    @field_validator("license_reference")
+    @classmethod
+    def license_reference_not_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("license_reference cannot be blank")
+        return value
+
+
+class EvidenceIngestRequest(StrictModel):
+    title: str = Field(min_length=1, max_length=240)
+    ticker: Ticker | None = None
+    source_url: HttpUrl
+    source_type: SourceType
+    published_at: datetime | None = None
+    text: str = Field(min_length=1, max_length=120000)
+    rights: DataRightsAttestation
+
+    @field_validator("ticker")
+    @classmethod
+    def uppercase_ticker(cls, value: str | None) -> str | None:
+        return value.upper() if value else value
+
+    @field_validator("published_at")
+    @classmethod
+    def published_timestamp_has_timezone(cls, value: datetime | None) -> datetime | None:
+        return _require_aware(value)
+
+    @field_validator("text")
+    @classmethod
+    def text_is_not_blank(cls, value: str) -> str:
+        value = value.replace("\r\n", "\n").replace("\r", "\n").strip()
+        if not value:
+            raise ValueError("text cannot be blank")
+        return value
+
+
+class CsvIngestRequest(StrictModel):
+    ticker: Ticker
+    instrument_type: InstrumentType = InstrumentType.EQUITY
+    source_url: HttpUrl
+    provider_name: str = Field(min_length=1, max_length=120)
+    rights: DataRightsAttestation
+    csv_text: str = Field(min_length=1, max_length=1800000)
+
+    @field_validator("ticker")
+    @classmethod
+    def uppercase_ticker(cls, value: str) -> str:
+        return value.upper()
+
+
+class CsvIngestResponse(StrictModel):
+    dataset_id: str
+    ticker: Ticker
+    instrument_type: InstrumentType
+    row_count: int = Field(ge=1)
+    source_id: str
+    data_mode: DataMode = DataMode.HISTORICAL
+    rights: DataRightsAttestation
+
+
+class EvidenceIngestResponse(StrictModel):
+    source: "SourceRecord"
+    passages: tuple[EvidencePassage, ...]
+
+
+class EvidenceSearchHit(StrictModel):
+    source: "SourceRecord"
+    passage: EvidencePassage
+    score: float
+
+
+class EvidenceSearchResponse(StrictModel):
+    query: str
+    ticker: Ticker | None = None
+    hits: tuple[EvidenceSearchHit, ...]
+
+
+class SourceDetailResponse(StrictModel):
+    source: "SourceRecord"
+    passages: tuple[EvidencePassage, ...]
+
+
 class SourceRecord(StrictModel):
     source_id: str = Field(min_length=1, max_length=128)
     ticker: Ticker | None = None
@@ -189,9 +313,14 @@ class SourceRecord(StrictModel):
     freshness: FreshnessState = FreshnessState.UNKNOWN
     data_mode: DataMode
     provider_id: str = Field(min_length=1, max_length=64)
+    title: str | None = Field(default=None, max_length=240)
+    content_sha256: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{64}$")
+    license_reference: str | None = Field(default=None, max_length=512)
     display_permitted: bool | None = None
     training_permitted: bool | None = None
     retention_permitted: bool | None = None
+    third_party_processing_permitted: bool | None = None
+    content_is_untrusted: bool = True
 
     @field_validator("ticker")
     @classmethod

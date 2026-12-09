@@ -8,6 +8,14 @@ from functools import lru_cache
 
 from pydantic import SecretStr
 
+DEFAULT_EVIDENCE_ALLOWED_HOSTS = (
+    "nseindia.com",
+    "nseindia.in",
+    "bseindia.com",
+    "rbi.org.in",
+    "sebi.gov.in",
+)
+
 
 def _bounded_int(name: str, default: int, minimum: int, maximum: int) -> int:
     raw = os.getenv(name)
@@ -47,6 +55,8 @@ class Settings:
     cache_ttl_seconds: int = 0
     gemini_model: str = "gemini-flash"
     gemini_api_key: SecretStr | None = None
+    nse_mcp_display_permitted: bool = False
+    evidence_allowed_hosts: tuple[str, ...] = DEFAULT_EVIDENCE_ALLOWED_HOSTS
 
     def __post_init__(self) -> None:
         # Keep direct construction just as safe as values loaded from the environment.
@@ -62,6 +72,14 @@ class Settings:
         if not model or len(model) > 128:
             raise ValueError("GEMINI_MODEL must contain 1 to 128 characters")
         raw_key = os.getenv("GEMINI_API_KEY")
+        raw_hosts = os.getenv("EVIDENCE_ALLOWED_HOSTS")
+        hosts = (
+            tuple(sorted({host.strip().lower().rstrip(".") for host in raw_hosts.split(",") if host.strip()}))
+            if raw_hosts is not None
+            else DEFAULT_EVIDENCE_ALLOWED_HOSTS
+        )
+        if any(not host or "/" in host or ":" in host for host in hosts):
+            raise ValueError("EVIDENCE_ALLOWED_HOSTS must be a comma-separated list of hostnames")
         return cls(
             environment=os.getenv("APP_ENV", "development").strip().lower(),
             market_data_provider=provider,
@@ -71,6 +89,9 @@ class Settings:
             cache_ttl_seconds=_bounded_int("CACHE_TTL_SECONDS", 0, 0, 86400),
             gemini_model=model,
             gemini_api_key=SecretStr(raw_key) if raw_key else None,
+            nse_mcp_display_permitted=os.getenv("NSE_MCP_DISPLAY_PERMITTED", "false").strip().lower()
+            in {"1", "true", "yes"},
+            evidence_allowed_hosts=hosts,
         )
 
 

@@ -9,3 +9,5 @@ venv/
 *.log
 coverage.xml
 htmlcov/
+/data/
+uploads/

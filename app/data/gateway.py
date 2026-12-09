@@ -6,7 +6,14 @@ import asyncio
 import time
 from collections import OrderedDict
 
-from app.data.providers import MarketDataProvider, ProviderError, ProviderTimeout
+from app.data.providers import (
+    MarketDataProvider,
+    ProviderError,
+    ProviderNoData,
+    ProviderPolicyRestricted,
+    ProviderUnavailable,
+    ProviderTimeout,
+)
 from app.schemas import DataMode, DataStatusResponse, FreshnessState, PriceHistory, PriceHistoryRequest, ProviderStatus
 
 
@@ -34,7 +41,7 @@ class MarketDataGateway:
         self.retry_delay_seconds = retry_delay_seconds
         self.cache_ttl_seconds = cache_ttl_seconds
         self._cache: OrderedDict[
-            tuple[str, object, object], tuple[float, PriceHistory]
+            tuple[str, object, object, object, object], tuple[float, PriceHistory]
         ] = OrderedDict()
         self._cache_limit = 128
 
@@ -67,7 +74,13 @@ class MarketDataGateway:
         )
 
     async def fetch_history(self, request: PriceHistoryRequest) -> PriceHistory:
-        key = (request.ticker, request.start_date, request.end_date)
+        key = (
+            request.ticker,
+            request.instrument_type,
+            request.index_name,
+            request.start_date,
+            request.end_date,
+        )
         cached = self._cache.get(key)
         if cached is not None:
             expires_at, history = cached
@@ -85,7 +98,11 @@ class MarketDataGateway:
                 if result.ticker != request.ticker:
                     raise ProviderError("Provider returned history for a different ticker")
                 # Raw data is cached only with an affirmative provider retention signal.
-                if self.cache_ttl_seconds and result.retention_permitted is True:
+                if (
+                    self.cache_ttl_seconds
+                    and result.retention_permitted is True
+                    and result.data_mode != DataMode.SYNTHETIC
+                ):
                     self._cache[key] = (
                         time.monotonic() + self.cache_ttl_seconds,
                         result,
@@ -94,6 +111,10 @@ class MarketDataGateway:
                     while len(self._cache) > self._cache_limit:
                         self._cache.popitem(last=False)
                 return result
+            except ProviderPolicyRestricted:
+                raise
+            except (ProviderNoData, ProviderUnavailable):
+                raise
             except (TimeoutError, asyncio.TimeoutError):
                 last_error = ProviderTimeout("Market data provider timed out")
             except ProviderError as exc:

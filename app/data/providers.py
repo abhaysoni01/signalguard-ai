@@ -25,6 +25,14 @@ class ProviderTimeout(ProviderError):
     """Raised when a provider operation exceeds its configured timeout."""
 
 
+class ProviderPolicyRestricted(ProviderError):
+    """Raised when configured data rights do not permit the requested use."""
+
+
+class ProviderNoData(ProviderError):
+    """Raised when a provider has no records for a valid query."""
+
+
 class MarketDataProvider(Protocol):
     @property
     def provider_id(self) -> str: ...
@@ -44,6 +52,7 @@ class UnconfiguredMarketDataProvider:
         return ProviderStatus(
             provider_id=self.provider_id,
             configured=False,
+            available=False,
             connected=False,
             data_mode=DataMode.UNAVAILABLE,
             freshness=FreshnessState.UNAVAILABLE,
