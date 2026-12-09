@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from app.schemas import AgentRole, ClaimType, EvidenceReference, RebuttalStance, StrictModel
+from app.schemas import AgentRole, ClaimType, EvidenceReference, RebuttalStance, StrictModel, SupportStatus
 
 
 class RebuttalWireRound(StrictModel):
@@ -46,5 +46,11 @@ class JudgeWireOutput(StrictModel):
 
 
 class CitationAuditWireOutput(StrictModel):
-    # One single-line record per audit item: compact_id|status|reason
-    assessment_lines: str = Field(max_length=12000)
+    # Gemini sees only one string. The application validates each decoded object.
+    assessments: str = Field(max_length=12000)
+
+
+class AuditRecord(StrictModel):
+    assessment_id: str = Field(pattern=r"^A[0-9]{3}$")
+    status: SupportStatus
+    reason: str = Field(min_length=1, max_length=500, pattern=r"\S")

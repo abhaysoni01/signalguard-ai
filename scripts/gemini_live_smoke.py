@@ -91,7 +91,7 @@ async def main() -> int:
         print(f"rebuttal_count={len(result.rebuttals)}; judge_thesis_available={bool(result.thesis)}")
         print(f"agent_stage_outcomes={json.dumps([{'role': agent.role.value, 'outcome': 'success' if agent.analysis else 'failed', 'error_code': agent.error_code} for agent in result.agents], sort_keys=True)}")
         print(f"rebuttal_stage_outcome={'success' if result.rebuttals else 'partial_or_rejected'}; rejection_reasons={json.dumps(list(result.limitations), sort_keys=True)}")
-        print(f"citation_audit_status={'completed' if result.thesis and not any('Semantic citation review unavailable' in item for item in result.limitations) else 'unavailable_or_not_run'}")
+        print(f"citation_audit_status={'completed' if result.citation_audit_complete else 'unavailable_or_not_run'}")
     print(f"provider_status={provider.status().detail}")
     print(f"provider_error={json.dumps(provider.last_error, sort_keys=True) if provider.last_error else 'none'}")
     print(f"sanitized_fictional_response_diagnostics={json.dumps(provider.response_diagnostics, sort_keys=True)}")

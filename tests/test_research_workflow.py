@@ -154,8 +154,9 @@ class ScriptedProvider:
             lines = []
             for item in items:
                 unsupported = self.unsupported_bear and item["statement"].startswith("The test passage is explicitly fictional")
-                lines.append(f"{item['item_id']}|{'unsupported' if unsupported else 'supported'}|The exact quoted fixture is limited and remains unverified.")
-            value = CitationAuditWireOutput(assessment_lines="\n".join(lines))
+                lines.append({"assessment_id": item["item_id"], "status": "unsupported" if unsupported else "supported",
+                              "reason": "The exact quoted fixture is limited and remains unverified."})
+            value = CitationAuditWireOutput(assessments=json.dumps(lines))
         else:
             raise AssertionError(f"unexpected schema: {response_model}")
         return LLMUsage(value=value, attempts=1, input_tokens=40, output_tokens=20, elapsed_ms=2)
@@ -173,6 +174,7 @@ async def test_complete_workflow_runs_three_roles_debate_judge_and_semantic_audi
     assert all(item.analysis.role == item.role for item in result.agents)
     assert result.rebuttals[0].rebuttal.target_claim_id == "bull-1"
     assert result.rebuttals[0].rebuttal.agent != result.rebuttals[0].rebuttal.target_agent
+    assert result.citation_audit_complete
     assert result.thesis_support_status == SupportStatus.SUPPORTED
     assert len(result.citations) == 1
     assert result.citations[0].quotation_verified
@@ -408,3 +410,42 @@ async def test_analysis_result_retrieval_cache_and_argument_inspection() -> None
     assert workflow.get(first.analysis_id) is first
     assert provider.calls == 6
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fault", ["legacy", "duplicate", "invalid_status", "missing", "unknown", "malformed", "blank_reason"])
+async def test_incomplete_audit_preserves_other_assessments(fault):
+    class FaultyAudit(ScriptedProvider):
+        async def generate_structured(self, **kwargs):
+            result = await super().generate_structured(**kwargs)
+            if kwargs["response_model"] is not CitationAuditWireOutput:
+                return result
+            rows = json.loads(result.value.assessments)
+            if fault == "legacy":
+                payload = " ".join(f"A{i:03}|supported|The fictional passage supports this statement." for i in range(1, 18))
+                assert len(payload.splitlines()) == 1 and len(payload.split("|", 2)[2]) > 500
+            else:
+                # The second registry entry is the Bull claim (the first is its thesis).
+                if fault == "duplicate":
+                    rows.append(rows[1].copy())
+                elif fault == "invalid_status":
+                    rows[1]["status"] = "true"
+                elif fault == "unknown":
+                    rows[1]["assessment_id"] = "A999"
+                elif fault == "missing":
+                    rows.pop(1)
+                elif fault == "blank_reason":
+                    rows[1]["reason"] = " "
+                else:
+                    rows[1] = None
+                payload = json.dumps(rows)
+            return LLMUsage(value=CitationAuditWireOutput(assessments=payload), attempts=1,
+                            input_tokens=40, output_tokens=20, elapsed_ms=2)
+
+    store, ref = evidence_store()
+    result = await ResearchWorkflow(FaultyAudit(ref), FakeForecastService()).run("TESTCO", store)
+    assert result.status == ResearchStatus.PARTIAL
+    assert not result.citation_audit_complete
+    claims = {item.claim_id: item.support_status for item in result.claims}
+    assert claims["bull-1"] == SupportStatus.UNCERTAIN
+    assert claims["bear-1"] == (SupportStatus.UNCERTAIN if fault == "legacy" else SupportStatus.SUPPORTED)

@@ -635,6 +635,7 @@ class ResearchTelemetry(StrictModel):
 
 
 class ResearchAnalysisResponse(StrictModel):
+    citation_audit_complete: bool = False
     analysis_id: str
     ticker: str
     status: ResearchStatus

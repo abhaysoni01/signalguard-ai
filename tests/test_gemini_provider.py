@@ -262,12 +262,19 @@ async def test_invalid_response_is_repaired_once_with_specific_feedback_and_usag
 
 
 @pytest.mark.asyncio
-async def test_request_gate_enforces_interval_and_daily_budget():
+async def test_request_gate_enforces_interval_and_daily_budget(monkeypatch):
     gate = GeminiRequestGate(minimum_interval_seconds=0.02, daily_budget=2)
-    started = time.monotonic()
+    now = 0.0
+
+    async def advance(delay):
+        nonlocal now
+        now += delay
+
+    monkeypatch.setattr("app.research.llm.time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr("app.research.llm.asyncio", SimpleNamespace(sleep=advance))
     await gate.reserve(minimum_interval_seconds=0.02, daily_budget=2)
     await gate.reserve(minimum_interval_seconds=0.02, daily_budget=2)
-    assert time.monotonic() - started >= 0.018
+    assert now == pytest.approx(0.02)
     with pytest.raises(LLMProviderError, match="daily_budget_exhausted"):
         await gate.reserve(minimum_interval_seconds=0.02, daily_budget=2)
 

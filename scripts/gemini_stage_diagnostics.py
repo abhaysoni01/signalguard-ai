@@ -35,7 +35,7 @@ STAGES = {
         f"Select only supplied claims: {json.dumps(CLAIMS)}. Use C001 for thesis and beginner citation IDs; leave disagreement_lines empty. "
         f"Citation registry: {json.dumps(PASSAGE)}"),
     "citation_audit": (CitationAuditWireOutput,
-        f"Return CitationAuditWireOutput with assessment_lines='A001|uncertain|Fictional diagnostic only'. "
+        f"Return CitationAuditWireOutput with assessments encoding a JSON array with one object. Set assessment_id to A001, status to uncertain, and provide a brief reason. "
         f"Item A001 is about this supplied passage: {json.dumps(PASSAGE)}"),
 }
 
