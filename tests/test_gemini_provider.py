@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.config import Settings
-from app.research.llm import GeminiProvider, LLMProviderError
+from app.research.llm import GeminiProvider, LLMProviderError, gemini_response_json_schema
 from app.schemas import AgentAnalysis, AgentRole, ClaimType, EvidenceReference
 
 
@@ -30,8 +30,12 @@ class FakeClient:
         self.aio = SimpleNamespace(models=self)
         self.response = response
         self.error = error
+        self.calls = 0
+        self.kwargs = None
 
     async def generate_content(self, **kwargs):
+        self.calls += 1
+        self.kwargs = kwargs
         if self.error:
             raise self.error
         return self.response
@@ -65,6 +69,26 @@ async def test_genai_adapter_parses_pydantic_output_and_records_actual_usage() -
     assert result.input_tokens == 31
     assert result.output_tokens == 19
     assert client.aio.models is client
+    assert client.kwargs["config"].response_json_schema["type"] == "object"
+    assert client.kwargs["config"].response_schema is None
+    assert client.kwargs["config"].http_options is None
+
+
+def test_gemini_wire_schema_removes_only_unsupported_json_schema_keywords() -> None:
+    schema = gemini_response_json_schema(AgentAnalysis)
+    forbidden = {"default", "minLength", "maxLength", "pattern"}
+
+    def keys(value):
+        if isinstance(value, dict):
+            return set(value).union(*(keys(child) for child in value.values()))
+        if isinstance(value, list):
+            return set().union(*(keys(child) for child in value))
+        return set()
+
+    assert not (keys(schema) & forbidden)
+    assert "properties" in schema
+    assert "required" in schema
+    assert "pattern" in AgentAnalysis.model_json_schema()["$defs"]["AgentClaim"]["properties"]["claim_id"]
 
 
 @pytest.mark.asyncio
@@ -113,6 +137,43 @@ async def test_timeout_and_unavailable_model_are_classified(monkeypatch) -> None
     with pytest.raises(LLMProviderError) as model_error:
         await provider.generate_structured(system_instruction="", prompt="", response_model=AgentAnalysis)
     assert model_error.value.code == "model_unavailable"
+
+
+@pytest.mark.asyncio
+async def test_permanent_client_error_is_not_retried_and_diagnostics_redact_secrets() -> None:
+    class BadRequest(Exception):
+        code = 400
+        status = "INVALID_ARGUMENT"
+        message = "Request rejected; x-goog-api-key: test-secret-do-not-print"
+
+    client = FakeClient(error=BadRequest())
+    provider = provider_for(client, retries=2)
+    with pytest.raises(LLMProviderError) as error:
+        await provider.generate_structured(system_instruction="", prompt="safe", response_model=AgentAnalysis)
+    assert error.value.code == "request_rejected"
+    assert error.value.attempts == 1
+    assert client.calls == 1
+    assert provider.request_attempts == 1
+    assert provider.last_error["exception_type"] == "BadRequest"
+    assert provider.last_error["http_status"] == 400
+    assert provider.last_error["provider_status"] == "INVALID_ARGUMENT"
+    assert "test-secret-do-not-print" not in str(provider.last_error)
+
+
+@pytest.mark.asyncio
+async def test_transient_server_error_is_retried_within_configured_bound() -> None:
+    class TemporaryServerError(Exception):
+        code = 503
+        status = "UNAVAILABLE"
+        message = "temporary provider outage"
+
+    client = FakeClient(error=TemporaryServerError())
+    provider = provider_for(client, retries=1)
+    with pytest.raises(LLMProviderError) as error:
+        await provider.generate_structured(system_instruction="", prompt="safe", response_model=AgentAnalysis)
+    assert error.value.code == "provider_server_error"
+    assert error.value.attempts == 2
+    assert client.calls == 2
 
 
 @pytest.mark.asyncio

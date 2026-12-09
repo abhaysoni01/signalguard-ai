@@ -137,6 +137,10 @@ class CsvMarketDataProvider(MarketDataProvider):
     def get_source(self, source_id: str) -> SourceRecord | None:
         return self._sources.get(source_id)
 
+    def get_dataset(self, ticker: str, instrument_type: InstrumentType = InstrumentType.EQUITY) -> PriceHistory | None:
+        """Return an already ingested in-memory dataset for downstream calculations."""
+        return self._datasets.get((ticker.upper(), instrument_type))
+
     @staticmethod
     def _parse_csv(text: str) -> list[PriceBar]:
         reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))

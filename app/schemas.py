@@ -802,3 +802,61 @@ class ShockAuditTrailResponse(StrictModel):
     event_id: str
     records: tuple[ShockAuditRecord, ...]
 
+
+class PortfolioStatus(StrEnum):
+    AVAILABLE = "available"
+    UNAVAILABLE = "unavailable"
+
+
+class PaperPortfolioRequest(StrictModel):
+    tickers: tuple[Ticker, ...] = Field(min_length=2, max_length=20)
+    lookback_sessions: int = Field(default=252, ge=60, le=756)
+    max_single_position_weight: float = Field(default=0.25, gt=0, le=1, allow_inf_nan=False)
+    risk_target_annualized_volatility: float | None = Field(default=0.20, gt=0, le=0.75, allow_inf_nan=False)
+
+    @field_validator("tickers")
+    @classmethod
+    def unique_uppercase_tickers(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        normalized = tuple(ticker.upper() for ticker in value)
+        if len(normalized) != len(set(normalized)):
+            raise ValueError("tickers must be unique")
+        return normalized
+
+
+class PaperPortfolioAllocation(StrictModel):
+    ticker: str
+    weight: float = Field(ge=0, le=1, allow_inf_nan=False)
+    historical_annualized_volatility: float = Field(gt=0, allow_inf_nan=False)
+    source_id: str
+
+
+class PaperPortfolioResponse(StrictModel):
+    portfolio_id: str
+    status: PortfolioStatus
+    generated_at: datetime
+    allocations: tuple[PaperPortfolioAllocation, ...] = ()
+    cash_weight: float = Field(default=1, ge=0, le=1, allow_inf_nan=False)
+    historical_annualized_volatility: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    max_single_position_weight: float
+    lookback_sessions: int
+    aligned_return_observations: int = Field(default=0, ge=0)
+    data_mode: DataMode = DataMode.UNAVAILABLE
+    price_basis: str = "unavailable"
+    source_ids: tuple[str, ...] = ()
+    detail: str
+    limitations: tuple[str, ...] = ()
+
+    @field_validator("generated_at")
+    @classmethod
+    def portfolio_timestamp_aware(cls, value: datetime) -> datetime:
+        return _require_aware(value)
+
+    @model_validator(mode="after")
+    def allocations_are_bounded(self) -> "PaperPortfolioResponse":
+        total = sum(item.weight for item in self.allocations) + self.cash_weight
+        if total > 1.000001:
+            raise ValueError("paper portfolio allocations plus cash cannot exceed 100 percent")
+        if self.status == PortfolioStatus.UNAVAILABLE and self.allocations:
+            raise ValueError("unavailable portfolio cannot contain allocations")
+        return self
+

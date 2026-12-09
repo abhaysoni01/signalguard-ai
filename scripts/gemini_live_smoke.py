@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from pathlib import Path
 
@@ -59,6 +60,7 @@ async def main() -> int:
     print(f"output_tokens={result.telemetry.output_tokens}")
     print(f"agent_error_codes={','.join(agent.error_code or 'none' for agent in result.agents)}")
     print(f"provider_status={provider.status().detail}")
+    print(f"provider_error={json.dumps(provider.last_error, sort_keys=True) if provider.last_error else 'none'}")
     print("fixture=fictional; no real company or market event")
     return 0 if result.telemetry.request_count > 0 and result.status.value in {"complete", "partial"} else 1
 

@@ -27,6 +27,7 @@ from app.forecasting.service import ForecastService
 from app.research.llm import GeminiProvider, LLMProvider
 from app.research.workflow import ResearchWorkflow
 from app.research.shocks import MarketShockLab
+from app.portfolio.service import PaperPortfolioService
 from app.schemas import (
     CsvIngestRequest,
     CsvIngestResponse,
@@ -56,6 +57,8 @@ from app.schemas import (
     ShockAuditTrailResponse,
     ShockEventRequest,
     ShockSecurityResponse,
+    PaperPortfolioRequest,
+    PaperPortfolioResponse,
     SourceDetailResponse,
     SourceRecord,
     SourceType,
@@ -239,6 +242,8 @@ def create_app(
     app.state.csv_provider = csv_provider
     forecast_service = ForecastService(csv_provider)
     app.state.forecast_service = forecast_service
+    paper_portfolio_service = PaperPortfolioService(csv_provider)
+    app.state.paper_portfolio_service = paper_portfolio_service
     research_provider = llm_provider or GeminiProvider(app_settings)
     research_workflow = ResearchWorkflow(research_provider, forecast_service)
     shock_lab = MarketShockLab(research_workflow)
@@ -467,6 +472,10 @@ def create_app(
                 "Feature associations do not imply causation; model probabilities are not LLM confidence.",
             ),
         )
+
+    @app.post("/api/v1/portfolios/paper-simulations", response_model=PaperPortfolioResponse, tags=["portfolios"])
+    async def simulate_paper_portfolio(request: PaperPortfolioRequest) -> PaperPortfolioResponse:
+        return paper_portfolio_service.simulate(request)
 
     @app.get("/api/v1/research/provider", response_model=LLMProviderStatus, tags=["research"])
     async def research_provider_status() -> LLMProviderStatus:

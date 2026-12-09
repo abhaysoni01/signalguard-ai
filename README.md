@@ -4,7 +4,7 @@ SignalGuard AI is an educational financial research desk. It does not provide in
 
 ## Implemented phases
 
-Phase 1’s FastAPI skeleton and gateway are preserved. Phase 2 adds an official NSE MCP historical OHLCV adapter, a licensed CSV adapter, source provenance, document ingestion, and keyword retrieval. Phase 3 adds deterministic quantitative features, rights-gated historical and logistic forecasting, and purged chronological walk-forward evaluation. Phase 4 adds specialist debate, an independent Judge, and citation checks. Phase 5 adds evidence trust screening, isolated Market Shock Lab sessions, before/after comparisons, and an audit trail. Portfolio allocation and the full dashboard are not implemented yet. Provider failures remain explicit; the system does not substitute synthetic prices.
+Phase 1’s FastAPI skeleton and gateway are preserved. Phase 2 adds an official NSE MCP historical OHLCV adapter, a licensed CSV adapter, source provenance, document ingestion, and keyword retrieval. Phase 3 adds deterministic quantitative features, rights-gated historical and logistic forecasting, and purged chronological walk-forward evaluation. Phase 4 adds specialist debate, an independent Judge, and citation checks. Phase 5 adds evidence trust screening, isolated Market Shock Lab sessions, before/after comparisons, and an audit trail. The backend also includes an inverse-volatility, risk-capped paper portfolio simulation using eligible licensed CSV history. The full dashboard is not implemented yet. Provider failures remain explicit; the system does not substitute synthetic prices.
 
 Synthetic fixtures are isolated to tests. They must never be presented as actual competition data or forecasts.
 
@@ -32,6 +32,7 @@ Forecast endpoints:
 - `GET /api/v1/forecasts/forecast?ticker=RELIANCE&model_id=logistic_regression` — structured 20-session forecast or explicit unavailability.
 - `GET /api/v1/forecasts/evaluation?ticker=RELIANCE` — actual walk-forward metrics when eligible; otherwise metric values are absent.
 - `GET /api/v1/forecasts/methodology` — event, feature definitions, validation and limitations.
+- `POST /api/v1/portfolios/paper-simulations` — produce bounded, long-only educational weights from historical CSV volatility/covariance; unavailable data yields no allocations and no trades are executed.
 
 To make these endpoints eligible, ingest permitted stock and benchmark CSV files through `POST /api/v1/market-data/csv`. Use `ticker=RELIANCE` with `instrument_type=equity`, and `ticker=NIFTY50` with `instrument_type=index`. Both rights records must affirm display, in-memory retention, and training permission. The API's standard `/docs` page shows the request schemas.
 
@@ -81,7 +82,7 @@ uvicorn app.main:app --reload
 
 Open `http://127.0.0.1:8000/healthz`, `http://127.0.0.1:8000/api/v1/market-data/providers`, or the OpenAPI docs at `/docs`.
 
-Run one real Gemini end-to-end check using only a labeled fictional fixture with `python scripts/gemini_live_smoke.py`. The script loads the standard `.env` through application config, prints only model/usage/status metadata, and exits without a request if the key is absent. This run is diagnostic only; the fixture is not market evidence.
+Run Gemini checks using `python scripts/gemini_diagnostics.py` and `python scripts/gemini_live_smoke.py`. Diagnostics try plain text, minimal Pydantic JSON, the raw AgentAnalysis schema, and the production-compatible schema, printing only sanitized exception metadata and usage counts. The end-to-end script sends a labeled fictional fixture through the real multi-agent workflow and reports provider diagnostics, not source text or secrets. Both load the standard `.env` through application config and exit without a request if the key is absent. Test fixtures are not market evidence.
 
 Run the full test suite:
 
@@ -111,7 +112,7 @@ All request bodies are limited to 6 MB. Evidence uploads are limited to 5 MB, 40
 
 ## Configuration and secrets
 
-`.env.example` is a reference. For local development, `python-dotenv` loads `.env` with process environment variables taking precedence; `.env` is ignored by Git. Never commit credentials. `GEMINI_API_KEY` and `GEMINI_MODEL` configure Gemini. Timeouts, retries, and concurrency are bounded by `GEMINI_TIMEOUT_SECONDS`, `GEMINI_MAX_RETRIES`, and `GEMINI_MAX_CONCURRENCY`. In Cloud Run use Secret Manager. `MARKET_DATA_PROVIDER` selects `unconfigured`, `csv`, or `nse_mcp`; `NSE_MCP_DISPLAY_PERMITTED` defaults to false; `EVIDENCE_ALLOWED_HOSTS` is a comma-separated hostname allowlist. Market data caching defaults to disabled.
+`.env.example` is a reference. For local development, `python-dotenv` loads `.env` with process environment variables taking precedence; `.env` is ignored by Git. Never commit credentials. `GEMINI_API_KEY` and `GEMINI_MODEL` configure Gemini. The provider pins the Google GenAI SDK to the tested major-2 line and explicitly uses Developer API `v1beta`. Its output JSON Schema removes unsupported string-bound, regex, and default keywords while full Pydantic validation remains enabled locally. Permanent client-side 4xx errors are not retried; transient network/timeouts, rate limits, and server errors use bounded retries. `tzdata` provides IANA timezone data on Windows and deployment hosts. Timeouts and concurrency are bounded by `GEMINI_TIMEOUT_SECONDS` and `GEMINI_MAX_CONCURRENCY`. In Cloud Run use Secret Manager. `MARKET_DATA_PROVIDER` selects `unconfigured`, `csv`, or `nse_mcp`; `NSE_MCP_DISPLAY_PERMITTED` defaults to false; `EVIDENCE_ALLOWED_HOSTS` is a comma-separated hostname allowlist. Market data caching defaults to disabled.
 
 ## Deployment
 
@@ -124,4 +125,4 @@ Cloud Run configuration is in `deploy/cloudrun-service.yaml`. Configure Gemini t
 
 ## AI disclosure
 
-AI coding assistant: OpenAI Codex with GPT-6 assisted Phases 1–5. Gemini is the replaceable Phase 4+ application inference provider. A controlled live smoke test loaded the local configuration and attempted six Gemini requests with fictional evidence; requests failed with a network connection error in the execution environment and returned no token usage. Mocked provider/workflow tests cover successful and failed responses. Test evidence is fictional and must not be presented as market information.
+AI coding assistant: OpenAI Codex with GPT-6 assisted Phases 1–5 and backend paper portfolio work. Gemini is the replaceable application inference provider. Network-restricted execution cannot complete the live Gemini diagnostics; run the two local diagnostic scripts above from a network-enabled environment. Mocked provider/workflow tests cover successful and failed responses. Test evidence is fictional and must not be presented as market information.
