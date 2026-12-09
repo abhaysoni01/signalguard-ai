@@ -167,13 +167,16 @@ class CsvMarketDataProvider(MarketDataProvider):
 
         parsed: list[tuple[date, PriceBar]] = []
         seen_dates: set[date] = set()
+        today = datetime.now(MARKET_TZ).date()
         for row_number, raw_row in enumerate(reader, start=2):
-            if raw_row is None or all(value is None or not value.strip() for value in raw_row.values()):
+            if raw_row is None or all(value is None or (isinstance(value, str) and not value.strip()) for value in raw_row.values()):
                 continue
             if None in raw_row:
                 raise ValueError(f"CSV row {row_number} has more cells than the header")
             row = {normalized[index]: raw_row[name] for index, name in enumerate(reader.fieldnames)}
             day, timestamp = CsvMarketDataProvider._parse_timestamp(row.get("date", ""), row_number)
+            if day > today:
+                raise ValueError(f"CSV row {row_number} is in the future")
             if day in seen_dates:
                 raise ValueError(f"CSV contains duplicate trading date {day.isoformat()}")
             seen_dates.add(day)
@@ -215,11 +218,13 @@ class CsvMarketDataProvider(MarketDataProvider):
 
         if not parsed:
             raise ValueError("CSV contains no historical records")
+        if any(bar.adjusted_close is not None for _, bar in parsed) and any(bar.adjusted_close is None for _, bar in parsed):
+            raise ValueError("adjusted_close must be present for every session or omitted throughout")
         return [bar for _, bar in sorted(parsed, key=lambda item: item[0])]
 
     @staticmethod
     def _parse_timestamp(raw: str, row_number: int) -> tuple[date, datetime]:
-        value = raw.strip()
+        value = (raw or "").strip()
         if DATE_ONLY.fullmatch(value):
             try:
                 day = date.fromisoformat(value)

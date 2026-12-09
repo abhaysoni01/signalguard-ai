@@ -386,6 +386,8 @@ class CsvIngestRequest(StrictModel):
 
 
 class CsvIngestResponse(StrictModel):
+    first_session: date
+    last_session: date
     dataset_id: str
     ticker: Ticker
     instrument_type: InstrumentType

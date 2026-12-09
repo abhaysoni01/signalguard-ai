@@ -382,6 +382,31 @@ function rightsFromForm(form) {
   };
 }
 
+async function importHistory(event) {
+  event.preventDefault();
+  const form = event.currentTarget, data = new FormData(form);
+  const button = form.querySelector("button"), feedback = $("#history-feedback");
+  setBusy(button, true, "Importing...");
+  try {
+    const file = data.get("prices"), ticker = data.get("ticker");
+    if (file.size > 1800000) throw new Error("Choose a CSV smaller than 1.8 MB.");
+    const attested = data.has("attested");
+    const payload = {
+      ticker, instrument_type: ticker === "NIFTY50" ? "index" : "equity",
+      csv_text: await file.text(), provider_name: data.get("provider_name"), source_url: data.get("source_url"),
+      rights: {license_reference: data.get("license_reference"), display_permitted: attested, retention_permitted: attested,
+              operator_attested: attested, training_permitted: data.has("training"), third_party_processing_permitted: data.has("processing")}
+    };
+    const result = await api("/api/v1/market-data/csv", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)});
+    form.reset();
+    setFeedback(feedback, `Imported ${result.row_count} ${ticker} sessions, ${result.first_session} to ${result.last_session}. Source ${result.source_id}. Load the matching series, then refresh the forecast.`);
+  } catch (error) {
+    setFeedback(feedback, error.message, "error");
+  } finally {
+    setBusy(button, false);
+  }
+}
+
 function evidencePayload(form) {
   const data = new FormData(form); const ticker = String(data.get("ticker") || "").trim();
   return {
@@ -577,6 +602,7 @@ function attachControls() {
   $("#refresh-forecast").addEventListener("click", () => loadForecast().catch(error => toast(error.message, "error")));
   $("#refresh-status").addEventListener("click", refreshStatus);
   $("#global-status").addEventListener("click", refreshStatus);
+  $("#history-import").addEventListener("submit", importHistory);
   $("#evidence-form").addEventListener("submit", handleEvidenceSubmit);
   $("#evidence-file").addEventListener("change", handleEvidenceUpload);
   $("#evidence-search-form").addEventListener("submit", handleSearch);

@@ -356,6 +356,8 @@ def create_app(
             ticker=history.ticker,
             instrument_type=history.instrument_type,
             row_count=len(history.bars),
+            first_session=history.bars[0].timestamp.date(),
+            last_session=history.bars[-1].timestamp.date(),
             source_id=source.source_id,
             rights=request.rights,
         )

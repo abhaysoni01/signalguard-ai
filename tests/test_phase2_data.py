@@ -63,6 +63,8 @@ def test_csv_ingestion_sorts_valid_history_and_preserves_rights() -> None:
 @pytest.mark.parametrize(
     ("csv_text", "message"),
     [
+        (CSV_TEXT.replace("2025-01-03", "2999-01-03"), "future"),
+        (CSV_TEXT.replace("13,13,1200", "13,,1200"), "every session"),
         ("open,high,low,close,volume\n1,2,1,2,3\n", "missing required columns"),
         (
             "date,open,high,low,close,volume\n2025-01-01,1,2,1,2,3\n2025-01-01,1,2,1,2,3\n",

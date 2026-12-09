@@ -126,3 +126,45 @@ Cloud Run configuration is in `deploy/cloudrun-service.yaml`. Configure Gemini t
 ## AI disclosure
 
 AI coding assistant: OpenAI Codex with GPT-6 assisted Phases 1–6 and the Gemini reliability fixes. Gemini is the replaceable application inference provider. Mocked provider/workflow tests cover successful, malformed, repaired, and failed responses. Test evidence is fictional and must not be presented as market information.
+
+## Phase 7A demonstration
+
+Launch one worker with `python -m uvicorn app.main:app --port 8000` and open http://127.0.0.1:8000/. Prices and evidence are process-local. Restarting clears imports.
+
+### Data provenance
+
+The [TejHQ dataset card](https://huggingface.co/datasets/tejhq/indian-markets) attributes its equity data to exchange bhavcopies and labels it `exchange-public-data`. No upstream agreement covering training and public demo display or separately licensed NIFTY 50 benchmark was established. No partitions were downloaded. The [NSE data policy](https://nsearchives.nseindia.com/s3fs-public/inline-files/NSE_Data_Sharing_and_Usage_Policy_0.pdf) ties usage to the applicable agreement. The existing NSE MCP adapter disables training. [BharatStock](https://bharatstockapi.com/reference) specifies a separate written licence for training. No such licence was obtained.
+
+### Import operator-licensed history
+
+Use daily RELIANCE, TCS or HDFCBANK equity history and the NIFTY 50 price index over the same three to five years where available. Keep private source files and agreements outside Git. In Forecasting, expand **Import historical prices**, download the header and import each series once. Record the original provider, HTTPS provenance URL and licence reference separately for each. Check each permission against the agreement.
+
+Supply actual OHLC and integer volume by ISO trading day. Missing index volume is a blocker; do not fill it with zero. An optional adjusted_close column must cover every session. Verify dates against the exchange calendar and reconcile splits, bonuses and demergers against the provider's action ledger. Software checks cannot certify the adjustment methodology. Choose comparable conventions for both series and distinguish price returns from returns with reinvested dividends.
+
+Check a pair before import with the actual authorized cutoff (illustrative date below). Review common sessions, unmatched dates and days behind cutoff.
+
+```powershell
+python scripts/check_history_pair.py C:/Data/TCS.csv C:/Data/NIFTY50.csv --cutoff 2025-03-31
+```
+
+For scripted import, create one JSON metadata file per instrument. Replace the placeholders and set permissions according to the actual agreement. Use ticker NIFTY50 and instrument type index for the benchmark.
+
+```json
+{"ticker":"TCS","instrument_type":"equity","provider_name":"REPLACE","source_url":"https://example.org/replace","rights":{"license_reference":"REPLACE","display_permitted":false,"retention_permitted":false,"operator_attested":false,"training_permitted":false,"third_party_processing_permitted":false}}
+```
+
+```powershell
+./scripts/import_history.ps1 -CsvPath C:/Data/TCS.csv -MetadataPath C:/Data/TCS.json
+./scripts/import_history.ps1 -CsvPath C:/Data/NIFTY50.csv -MetadataPath C:/Data/NIFTY50.json
+```
+
+Both clients use `POST /api/v1/market-data/csv`. The receipt includes count, first and last sessions and source ID. Inspect provenance at `GET /api/v1/sources/{source_id}`.
+
+### Walk through TCS
+
+1. Inspect the [demo source notes](app/static/assets/demo-sources.html) in the evidence panel. They link to dated issuer results, a board announcement, annual report passages and an RBI policy decision. Use only evidence published by the applicable cutoff. AI processing rights for these publications remain unconfirmed. For live research, submit separately cleared material tagged TCS, search its passages and run the committee for TCS.
+2. Import both eligible histories and refresh Forecasting. Inspect the 20-session event and as-of date. Compare the models at `GET /api/v1/forecasts/evaluation?ticker=TCS` and request either model at `GET /api/v1/forecasts/forecast?ticker=TCS&model_id=historical_empirical_baseline` or with `model_id=logistic_regression`.
+3. Open Market Shock Lab with that analysis selected. Submit a cleared event at `POST /api/v1/research/analyses/{analysis_id}/shocks` and inspect the security decision and comparison.
+4. Select the imported equities in Paper Portfolio, set position and volatility limits and inspect allocations, residual cash and hypothetical decline at `POST /api/v1/portfolios/paper-simulations`. Run fictional diagnostics in their separate smoke process.
+
+No real prices were bundled. Both models returned null probabilities for all three equities and the portfolio returned unavailable. Real-data Brier score, log loss and directional accuracy are unavailable.

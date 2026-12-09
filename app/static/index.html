@@ -92,6 +92,7 @@
           <div class="form-actions"><button class="button button-dark" type="submit">Add source <span aria-hidden="true">＋</span></button><label class="upload-label button button-outline">Upload report <input id="evidence-file" type="file" accept=".pdf,.txt,.text,application/pdf,text/plain"></label><span id="evidence-feedback" class="form-feedback" role="status"></span></div>
         </form>
         <div class="evidence-retrieval">
+          <a href="/assets/demo-sources.html">Inspect official demo source notes</a>
           <form id="evidence-search-form" class="search-form"><label for="evidence-query">Search submitted sources</label><div class="search-row"><input id="evidence-query" name="q" placeholder="Search terms" maxlength="200" required><button class="button button-outline" type="submit">Search</button></div><label class="search-ticker-label">Ticker filter<input id="evidence-search-ticker" maxlength="32" placeholder="Optional ticker"></label></form>
           <div id="evidence-results" class="evidence-results" aria-live="polite"><p class="empty-inline">Source passages and provenance will appear here.</p></div>
         </div>
@@ -100,6 +101,22 @@
 
     <section id="forecasting" class="workspace-section section-anchor">
       <div class="section-heading"><div><p class="eyebrow">QUANTITATIVE INTELLIGENCE / 02</p><h2>Forecasting, with receipts.</h2></div><button id="refresh-forecast" class="button button-outline" type="button">Refresh forecast <span aria-hidden="true">↻</span></button></div>
+      <details class="rights-details"><summary>Import historical prices</summary>
+        <form id="history-import" class="evidence-form">
+          <p>Load one daily CSV for the company and one for NIFTY 50. Use the same trading period and price basis. <a href="/assets/history-template.csv" download>Download CSV header</a></p>
+          <div class="form-grid two-col">
+            <label>Series<select name="ticker"><option>RELIANCE</option><option>TCS</option><option>HDFCBANK</option><option value="NIFTY50">NIFTY 50 benchmark</option></select></label>
+            <label>Historical CSV<input type="file" name="prices" accept=".csv,text/csv" required></label>
+            <label>Original provider<input name="provider_name" maxlength="120" required></label>
+            <label>Source URL<input type="url" name="source_url" required></label>
+            <label>License or agreement reference<input name="license_reference" minlength="3" maxlength="512" required></label>
+          </div>
+          <label class="check-row"><input name="attested" type="checkbox" required> I verified display and temporary retention rights for this demo and checked the dates and corporate-action adjustments against the provider.</label>
+          <label class="check-row"><input name="training" type="checkbox"> License permits model training and evaluation</label>
+          <label class="check-row"><input name="processing" type="checkbox"> License permits third-party AI processing</label>
+          <div class="form-actions"><button type="submit" class="button button-dark">Import prices</button><span id="history-feedback" role="status"></span></div>
+        </form>
+      </details>
       <div class="forecast-layout">
         <div class="forecast-main analytical-surface">
           <div class="surface-topline"><span id="forecast-status" class="status-tag status-neutral">AWAITING REQUEST</span><span class="mono meta" id="forecast-timestamp">—</span></div>
