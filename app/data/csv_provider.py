@@ -75,7 +75,11 @@ class CsvMarketDataProvider(MarketDataProvider):
         if key in self._datasets:
             raise ValueError("a CSV dataset for this ticker and instrument type already exists")
 
+        if len(self._datasets) >= 12:
+            raise ValueError("Workspace history capacity reached")
         bars = self._parse_csv(request.csv_text)
+        if len(bars) + sum(len(h.bars) for h in self._datasets.values()) > 25000:
+            raise ValueError("Workspace history exceeds 25,000 sessions")
         dataset_uuid = uuid4().hex
         source_id = f"csv:{dataset_uuid}"
         digest = hashlib.sha256(request.csv_text.encode("utf-8")).hexdigest()

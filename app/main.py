@@ -25,6 +25,8 @@ from app.data.providers import (
     ProviderTimeout,
     UnconfiguredMarketDataProvider,
 )
+from app.simulation import Simulation, COMPANIES
+from app.workspaces import BrowserWorkspaces
 from app.evidence import EvidenceStore
 from app.forecasting.service import ForecastService
 from app.research.llm import GeminiProvider, LLMProvider
@@ -196,6 +198,7 @@ def create_app(
     settings: Settings | None = None,
     gateway: MarketDataGateway | None = None,
     llm_provider: LLMProvider | None = None,
+    _workspace: bool = False,
 ) -> FastAPI:
     app_settings = settings or get_settings()
     unconfigured = UnconfiguredMarketDataProvider()
@@ -340,8 +343,13 @@ def create_app(
             evidence_store.add_source(source)
         return history
 
+    def require_live_ticker(ticker: str | None):
+        if ticker and ticker.upper() in (*COMPANIES, "SIMINDEX"):
+            raise HTTPException(422, "This symbol belongs to the Simulation Lab")
+
     @app.post("/api/v1/market-data/csv", response_model=CsvIngestResponse, tags=["data"])
     async def ingest_csv(request: CsvIngestRequest) -> CsvIngestResponse:
+        require_live_ticker(request.ticker)
         _validate_https_metadata_url(str(request.source_url))
         _require_rights(request.rights)
         try:
@@ -363,6 +371,7 @@ def create_app(
         )
 
     def validate_evidence_source(request: EvidenceIngestRequest) -> None:
+        require_live_ticker(request.ticker)
         _validate_source_url(str(request.source_url), app_settings.evidence_allowed_hosts)
         _require_rights(request.rights)
 
@@ -529,6 +538,7 @@ def create_app(
 
     @app.post("/api/v1/research/analyses", response_model=ResearchAnalysisResponse, tags=["research"])
     async def run_research(request: ResearchRequest) -> ResearchAnalysisResponse:
+        require_live_ticker(request.ticker)
         return await research_workflow.run(request.ticker, evidence_store)
 
     @app.get("/api/v1/research/analyses/{analysis_id}", response_model=ResearchAnalysisResponse, tags=["research"])
@@ -561,6 +571,36 @@ def create_app(
             evidence_quality_notes=result.evidence_quality_notes,
         )
 
+
+    simulation = None
+
+    @app.get("/simulation", include_in_schema=False)
+    async def simulation_page():
+        return FileResponse(static_dir / "simulation.html")
+
+    @app.post("/api/v1/simulation/run")
+    async def simulation_run(ticker: Literal["SIMLOOM", "SIMFERRY", "SIMCELL"] = "SIMLOOM"):
+        nonlocal simulation
+        if simulation is None:
+            simulation = Simulation(research_provider)
+        return await simulation.run(ticker)
+
+    @app.post("/api/v1/simulation/{analysis_id}/shocks")
+    async def simulation_shock(analysis_id: str, request: ShockEventRequest):
+        result = await simulation.shocks.submit(analysis_id, request) if simulation else None
+        if result is None:
+            raise HTTPException(404, "Simulation baseline unavailable")
+        return {"mode": "simulation", "shock": result}
+
+    @app.post("/api/v1/simulation/portfolio")
+    async def simulation_portfolio(request: PaperPortfolioRequest):
+        if simulation is None or any(t not in COMPANIES for t in request.tickers):
+            raise HTTPException(422, "Launch the simulation and select fictional companies")
+        return simulation.portfolio.simulate(request)
+
+    if not _workspace:
+        app.add_middleware(BrowserWorkspaces, factory=lambda: create_app(
+            settings=app_settings, gateway=gateway, llm_provider=research_provider, _workspace=True))
     return app
 
 

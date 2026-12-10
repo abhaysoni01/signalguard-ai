@@ -41,7 +41,11 @@ MODEL_IDS = ("historical_empirical_baseline", "logistic_regression")
 
 
 class ForecastService:
-    def __init__(self, csv_provider: CsvMarketDataProvider) -> None:
+    def __init__(self, csv_provider: CsvMarketDataProvider, *, simulation: bool = False) -> None:
+        self.simulation = simulation
+        self.mode = DataMode.SYNTHETIC if simulation else DataMode.HISTORICAL
+        self.benchmark = "SIMINDEX" if simulation else BENCHMARK_TICKER
+        self.label = "Fictional Lab Index" if simulation else BENCHMARK_LABEL
         self.csv_provider = csv_provider
         self._models: dict[tuple[str, str], ForecastModel] = {}
         self._evaluations: dict[str, dict[str, Evaluation | None]] = {}
@@ -56,26 +60,25 @@ class ForecastService:
             end_date=end,
         ))
         benchmark = await self.csv_provider.fetch_history(PriceHistoryRequest(
-            ticker=BENCHMARK_TICKER,
+            ticker=self.benchmark,
             start_date=start,
             end_date=end,
             instrument_type=InstrumentType.INDEX,
-            index_name=BENCHMARK_LABEL,
+            index_name=self.label,
         ))
         return stock, benchmark
 
-    @staticmethod
-    def _data_rights_allowed(stock: PriceHistory, benchmark: PriceHistory) -> bool:
+    def _data_rights_allowed(self, stock: PriceHistory, benchmark: PriceHistory) -> bool:
         return all(
             history.training_permitted is True
             and history.display_permitted is True
-            and history.data_mode == DataMode.HISTORICAL
+            and history.data_mode == self.mode
             for history in (stock, benchmark)
         )
 
     @staticmethod
-    def _validate_histories(stock: PriceHistory, benchmark: PriceHistory) -> str | None:
-        if stock.data_mode == DataMode.SYNTHETIC or benchmark.data_mode == DataMode.SYNTHETIC:
+    def _validate_histories(stock: PriceHistory, benchmark: PriceHistory, *, simulation: bool = False) -> str | None:
+        if not simulation and DataMode.SYNTHETIC in (stock.data_mode, benchmark.data_mode):
             return "Synthetic data cannot produce public forecasts or evaluation results."
         if not stock.bars or not benchmark.bars:
             return "Stock and benchmark histories are required."
@@ -103,7 +106,7 @@ class ForecastService:
                 features.frame,
                 training_permitted=permitted,
                 source_ids=(stock.source_id, benchmark.source_id),
-                data_mode=DataMode.HISTORICAL,
+                data_mode=self.mode, simulation=self.simulation,
             )
         return self._evaluations[key]
 
@@ -133,8 +136,8 @@ class ForecastService:
         return ForecastResponse(
             status=ForecastStatus.UNAVAILABLE,
             ticker=ticker,
-            benchmark=BENCHMARK_LABEL,
-            event=f"{ticker} price return exceeds NIFTY 50 price return over the next {HORIZON} common trading sessions",
+            benchmark=self.label,
+            event=f"{ticker} price return exceeds {self.label} price return over the next {HORIZON} common trading sessions",
             as_of=self._as_of(stock, benchmark) if stock and benchmark and stock.bars and benchmark.bars else datetime.now(timezone.utc),
             generated_at=datetime.now(timezone.utc),
             model_id="logistic_regression",
@@ -157,7 +160,7 @@ class ForecastService:
             stock, benchmark = await self.histories(ticker)
         except (ProviderNoData, ProviderError) as exc:
             return self._unavailable(ticker, str(exc))
-        invalid = self._validate_histories(stock, benchmark)
+        invalid = self._validate_histories(stock, benchmark, simulation=self.simulation)
         if invalid:
             return self._unavailable(ticker, invalid, stock=stock, benchmark=benchmark)
         # Rights are checked before any estimator or evaluation fit can run.
@@ -185,7 +188,7 @@ class ForecastService:
                     target=training["target"],
                     training_permitted=True,
                     source_ids=(stock.source_id, benchmark.source_id),
-                    data_mode=DataMode.HISTORICAL,
+                    data_mode=self.mode, simulation=self.simulation,
                 ))
             except (TrainingRightsError, ValueError) as exc:
                 return self._unavailable(ticker, str(exc), stock=stock, benchmark=benchmark)
@@ -207,8 +210,8 @@ class ForecastService:
         return ForecastResponse(
             status=ForecastStatus.AVAILABLE,
             ticker=ticker,
-            benchmark=BENCHMARK_LABEL,
-            event=f"{ticker} price return exceeds NIFTY 50 price return over the next {HORIZON} common trading sessions",
+            benchmark=self.label,
+            event=f"{ticker} price return exceeds {self.label} price return over the next {HORIZON} common trading sessions",
             as_of=as_of,
             generated_at=datetime.now(timezone.utc),
             model_id=model_id,
@@ -234,7 +237,7 @@ class ForecastService:
             ),
             price_basis=features.price_basis,
             data_freshness=self._freshness(stock, benchmark),
-            data_mode=DataMode.HISTORICAL,
+            data_mode=self.mode,
             validation_status=validation,
             important_features=importance,
             uncertainty=(
@@ -248,7 +251,7 @@ class ForecastService:
     async def availability(self, ticker: str) -> ForecastAvailabilityResponse:
         try:
             stock, benchmark = await self.histories(ticker.upper())
-            permitted = self._data_rights_allowed(stock, benchmark) and not self._validate_histories(stock, benchmark)
+            permitted = self._data_rights_allowed(stock, benchmark) and not self._validate_histories(stock, benchmark, simulation=self.simulation)
             has_training_history = False
             if permitted:
                 frame = build_features(stock, benchmark).frame
@@ -273,7 +276,7 @@ class ForecastService:
                 )
                 for model_id in (*MODEL_IDS, "lstm_gru_experimental")
             ),
-            required_event="Stock 20-session price return exceeds NIFTY 50 20-session price return",
+            required_event=f"Stock 20-session price return exceeds {self.label} 20-session price return",
             current_training_data_available=has_training_history,
         )
 
@@ -282,7 +285,7 @@ class ForecastService:
         results = []
         try:
             stock, benchmark = await self.histories(ticker)
-            invalid = self._validate_histories(stock, benchmark)
+            invalid = self._validate_histories(stock, benchmark, simulation=self.simulation)
             permitted = self._data_rights_allowed(stock, benchmark)
             if invalid or not permitted:
                 raise ValueError(invalid or "training rights are not affirmatively permitted")
@@ -315,7 +318,7 @@ class ForecastService:
             ) for model_id in MODEL_IDS]
         return ForecastEvaluationResponse(
             ticker=ticker,
-            benchmark=BENCHMARK_LABEL,
+            benchmark=self.label,
             evaluation_method="Expanding chronological walk-forward with 20-session embargo/purge and 20-session test blocks; preprocessing is fitted inside each training fold.",
             results=tuple(results),
         )

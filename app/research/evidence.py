@@ -99,7 +99,7 @@ def attach_forecast_passage(store: EvidenceStore, forecast: ForecastResponse) ->
             retrieved_at=datetime.now(timezone.utc),
             verification_status=VerificationStatus.PENDING,
             freshness=forecast.data_freshness,
-            data_mode=DataMode.HISTORICAL,
+            data_mode=forecast.data_mode,
             provider_id="signalguard-derived-forecast",
             title="Derived quantitative forecast; see underlying source IDs",
             content_sha256=digest,

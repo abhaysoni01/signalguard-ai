@@ -817,8 +817,8 @@ class PaperPortfolioRequest(StrictModel):
     tickers: tuple[Ticker, ...] = Field(min_length=2, max_length=20)
     lookback_sessions: int = Field(default=252, ge=60, le=756)
     starting_capital: float = Field(default=1_000_000, ge=1_000, le=1_000_000_000_000, allow_inf_nan=False)
-    max_single_position_weight: float = Field(default=0.25, gt=0, le=1, allow_inf_nan=False)
-    risk_target_annualized_volatility: float | None = Field(default=0.20, gt=0, le=0.75, allow_inf_nan=False)
+    max_single_position_weight: float = Field(default=0.25, gt=0, le=0.35, allow_inf_nan=False)
+    risk_target_annualized_volatility: float = Field(default=0.20, gt=0, le=0.25, allow_inf_nan=False)
     hypothetical_market_decline_pct: float = Field(default=-0.10, ge=-0.80, lt=0, allow_inf_nan=False)
 
     @field_validator("tickers")

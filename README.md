@@ -1,5 +1,24 @@
 ﻿# SignalGuard AI
 
+## Judge quick start
+
+1. Start one worker with `python -m uvicorn app.main:app --port 8000`. Configure the server's existing Gemini key and model in the ignored local environment file.
+2. Open http://127.0.0.1:8000/ and choose **Launch Simulation**. This starts a real Gemini committee on Loomvale Textiles. The other fictional companies are Quillwake Ferries and Emberglass Batteries. The 380 weekday sessions ending December 31, 2025, the Fictional Lab Index and all financial records are generated locally.
+3. Inspect the simulated 20-session forecast, walk-forward metrics, individual arguments, cited passages, Judge thesis and audit status. Gemini outputs can vary. Missing credentials, quota exhaustion or malformed responses leave the actual stages unavailable or partial.
+4. Choose the adverse announcement to challenge the thesis against the fictional carrier log and depot register. The fraud rumor is quarantined. The simulation rejects embedded prompt instructions. Compare both theses and inspect the audit ID and reason codes. Arbitrary event text submitted here may be sent to Gemini if accepted. Use fictional material only.
+5. Change the position cap, annual risk target or hypothetical decline to explore paper allocations and cash. Server limits are 35% per position and 25% estimated annual volatility. These are demo policy choices. Realized losses can exceed historical estimates.
+
+**Live Research** opens a separate evidence store, CSV provider, forecast service, committee cache and shock history. For the licensed CSV path see Phase 7A below. Use the same browser session for uploads and research. PowerShell clients must reuse the same WebRequestSession for all API calls. A separate browser profile gets a different workspace.
+
+### Operation and limits
+
+Anonymous workspaces use random HttpOnly, SameSite=Strict cookies (Secure on HTTPS). One process admits 16 workspaces, expires idle handles after 30 minutes and limits each workspace to 12 POSTs per minute. One research or shock call can run per workspace, up to three concurrently per process. Each live workspace accepts up to 12 price files and 25,000 total bars. The Gemini provider and its pacing and daily budget are shared. The app keeps data in memory. Restarting clears sessions and the process-local quota counter; simulation prices and evidence rebuild from fixed inputs. Persistent quota accounting, authenticated admission and shared storage are required for a public multi-worker service. The browser runs in a single workspace across its tabs.
+
+The original records marked verified **inside the scenario** are authored fictional exhibits. Shock corroboration compares source provenance, text overlap and numeric support; it cannot certify truth. Synthetic metrics describe this fixed scenario. The [MoSPI CPI catalog](https://data.gov.in/catalog/all-india-consumer-price-index-ruralurban-0) and [GODL-India](https://data.gov.in/Godl) identify a macro research path with attribution and resource-specific exclusions. [RBI's policy](https://www.rbi.org.in/Scripts/Disclaimer.aspx) addresses accurate reproduction with acknowledgement. No RBI publication was added to the Gemini packet.
+
+Use `python scripts/simulation_smoke.py` for the live fictional committee and shock check, or `python -m pytest` for offline regressions.
+
+
 SignalGuard AI is an educational financial research desk. It does not provide investment advice, promise returns, or execute trades.
 
 ## Implemented phases
@@ -154,8 +173,9 @@ For scripted import, create one JSON metadata file per instrument. Replace the p
 ```
 
 ```powershell
-./scripts/import_history.ps1 -CsvPath C:/Data/TCS.csv -MetadataPath C:/Data/TCS.json
-./scripts/import_history.ps1 -CsvPath C:/Data/NIFTY50.csv -MetadataPath C:/Data/NIFTY50.json
+$desk = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+./scripts/import_history.ps1 -WebSession $desk -CsvPath C:/Data/TCS.csv -MetadataPath C:/Data/TCS.json
+./scripts/import_history.ps1 -WebSession $desk -CsvPath C:/Data/NIFTY50.csv -MetadataPath C:/Data/NIFTY50.json
 ```
 
 Both clients use `POST /api/v1/market-data/csv`. The receipt includes count, first and last sessions and source ID. Inspect provenance at `GET /api/v1/sources/{source_id}`.

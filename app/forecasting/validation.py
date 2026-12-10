@@ -34,6 +34,7 @@ def walk_forward_evaluate(
     training_permitted: bool,
     source_ids: tuple[str, ...],
     data_mode: DataMode,
+    simulation: bool = False,
     horizon: int = HORIZON,
     min_train_samples: int = 40,
     test_block_size: int = 20,
@@ -43,7 +44,7 @@ def walk_forward_evaluate(
     results: dict[str, Evaluation | None] = {}
     if not training_permitted:
         return {model_id: None for model_id in model_ids}
-    if data_mode == DataMode.SYNTHETIC or not source_ids:
+    if (data_mode == DataMode.SYNTHETIC and not simulation) or not source_ids:
         return {model_id: None for model_id in model_ids}
 
     valid = frame.loc[:, [*FEATURE_NAMES, "target"]].replace([np.inf, -np.inf], np.nan).dropna()
@@ -76,7 +77,7 @@ def walk_forward_evaluate(
                     target=train["target"],
                     training_permitted=True,
                     source_ids=source_ids,
-                    data_mode=data_mode,
+                    data_mode=data_mode, simulation=simulation,
                 ))
                 probs = estimator.predict_probability(test.loc[:, FEATURE_NAMES])
             except (ValueError, PermissionError):

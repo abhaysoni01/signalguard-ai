@@ -25,6 +25,7 @@ class TrainingSet:
     training_permitted: bool
     source_ids: tuple[str, ...]
     data_mode: DataMode
+    simulation: bool = False
 
 
 class ForecastModel(Protocol):
@@ -43,7 +44,7 @@ class RightsGatedModel:
         # This check is deliberately before every estimator/preprocessor fit call.
         if not training.training_permitted:
             raise TrainingRightsError("provider terms do not permit model training or calibration")
-        if training.data_mode == DataMode.SYNTHETIC:
+        if training.data_mode == DataMode.SYNTHETIC and not training.simulation:
             raise TrainingRightsError("synthetic fixtures cannot be fitted as public forecasts")
         if not training.source_ids:
             raise TrainingRightsError("training data must have source provenance")

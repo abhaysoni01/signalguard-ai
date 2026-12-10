@@ -45,9 +45,10 @@
   <main id="main" class="shell">
     <section id="research" class="hero-section section-anchor">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="eyebrow-square"></span> SIGNALGUARD AI <span class="eyebrow-slash">/</span> FINANCIAL INTELLIGENCE LAB</p>
+        <p class="eyebrow"><span class="eyebrow-square"></span> SIGNALGUARD AI <span class="eyebrow-slash">/</span> LIVE RESEARCH</p>
         <h1>Separate signal<br>from <span>noise.</span></h1>
         <p class="hero-deck">Evidence-first research, quantitative context and risk-aware paper analysis. Built for research. <strong>Not speculation.</strong></p>
+        <p><a class="button button-lime" href="/simulation?launch">Launch Simulation</a> <span class="microcopy">Fictional companies and prices</span></p><p id="research-progress" role="status"></p>
         <form id="research-form" class="research-command" autocomplete="off">
           <label for="ticker-input">Company ticker</label>
           <div class="command-row">
@@ -68,7 +69,8 @@
       <div class="hero-index"><span>01</span><span>RESEARCH DESK</span><span class="index-line"></span><span id="hero-dataset-state">DATASET NOT CONNECTED</span></div>
     </section>
 
-    <section class="source-band" aria-label="Evidence input and search">
+    <nav class="journey" aria-label="Five step research journey"><a href="#sources">1 &middot; Inspect evidence</a><a href="#forecasting">2 &middot; Forecast</a><a href="#committee">3 &middot; Review debate</a><a href="#shock-lab">4 &middot; Challenge thesis</a><a href="#portfolio">5 &middot; Size risk</a></nav>
+    <section id="sources" class="source-band" aria-label="Evidence input and search">
       <div class="source-band-heading">
         <div><p class="eyebrow">SOURCE DESK / 01</p><h2>Bring evidence<br>to the table.</h2></div>
         <svg class="motif evidence-motif" viewBox="0 0 100 100" aria-hidden="true"><use href="#icon-evidence"/></svg>
@@ -79,15 +81,15 @@
           <div class="form-grid two-col">
             <label>Source title<input name="title" maxlength="240" required placeholder="Quarterly results announcement"></label>
             <label>Company ticker<input name="ticker" maxlength="32" placeholder="RELIANCE"></label>
-            <label class="span-two">Source URL<input name="source_url" type="url" required placeholder="https://... (allowlisted HTTPS host)"></label>
+            <label class="span-two">Source URL<input name="source_url" type="url" required placeholder="https://issuer.example/results (approved host)"></label>
             <label>Source type<select name="source_type"><option value="financial_report">Financial report</option><option value="exchange_announcement">Exchange announcement</option><option value="filing">Filing</option><option value="macro_publication">Macro publication</option><option value="news">News</option><option value="sentiment">Sentiment</option><option value="other">Other</option></select></label>
             <label>Published at (optional)<input name="published_at" type="datetime-local"></label>
-            <label class="span-two">Passage text<textarea name="text" rows="4" maxlength="120000" required placeholder="Paste the source text you are permitted to process..."></textarea></label>
+            <label class="span-two">Passage text<textarea name="text" rows="4" maxlength="120000" required placeholder="Paste an exact permitted passage. Include the reporting period and units."></textarea></label>
           </div>
-          <details class="rights-details"><summary>Data rights attestation <span>REQUIRED</span></summary>
+          <details open class="rights-details"><summary>Data rights attestation <span>REQUIRED</span></summary>
             <label class="check-row"><input name="operator_attested" type="checkbox" required> I have reviewed and attest to these rights for this submitted source.</label>
             <div class="check-grid"><label><input name="display_permitted" type="checkbox" required> Display permitted</label><label><input name="retention_permitted" type="checkbox" required> Temporary retention permitted</label><label><input name="third_party_processing_permitted" type="checkbox" required> Third-party processing permitted</label><label><input name="training_permitted" type="checkbox"> Model training permitted</label></div>
-            <label class="license-field">License / rights reference<input name="license_reference" maxlength="512" required placeholder="License URL or agreement reference"></label>
+            <label class="license-field">License / rights reference<input name="license_reference" maxlength="512" required placeholder="Publisher licence URL or agreement section"></label>
           </details>
           <div class="form-actions"><button class="button button-dark" type="submit">Add source <span aria-hidden="true">＋</span></button><label class="upload-label button button-outline">Upload report <input id="evidence-file" type="file" accept=".pdf,.txt,.text,application/pdf,text/plain"></label><span id="evidence-feedback" class="form-feedback" role="status"></span></div>
         </form>
@@ -120,7 +122,7 @@
       <div class="forecast-layout">
         <div class="forecast-main analytical-surface">
           <div class="surface-topline"><span id="forecast-status" class="status-tag status-neutral">AWAITING REQUEST</span><span class="mono meta" id="forecast-timestamp">—</span></div>
-          <div class="probability-block"><div><p class="eyebrow">20-SESSION OUTPERFORMANCE PROBABILITY</p><div id="forecast-probability" class="probability-value">—<span>%</span></div></div><div id="forecast-probability-visual" class="probability-visual" aria-hidden="true"><div class="probability-ring"><span>?</span></div><span class="probability-axis">NO SUPPORTED MODEL OUTPUT</span></div></div>
+          <div class="probability-block"><div><p class="eyebrow">20-SESSION OUTPERFORMANCE PROBABILITY</p><div id="forecast-probability" class="probability-value">Unavailable</div></div><div id="forecast-probability-visual" class="probability-visual" aria-hidden="true"><div class="probability-ring"><span>?</span></div><span class="probability-axis">NO SUPPORTED MODEL OUTPUT</span></div></div>
           <p id="forecast-event" class="forecast-event">Probability is unavailable until eligible, permitted historical data is loaded.</p>
           <div class="feature-wrap"><h3>Feature contributions</h3><div id="feature-contributions" class="feature-list"><p class="empty-inline">No model contributions available.</p></div></div>
           <div class="forecast-provenance"><h3>Data provenance</h3><div id="forecast-provenance"><p class="empty-inline">Data source provenance will be displayed with a supported forecast.</p></div></div>
@@ -160,7 +162,7 @@
           <div class="form-grid two-col"><label>Source URL (optional)<input id="shock-url" type="url" placeholder="https://... metadata only"></label><label>Source timestamp (optional)<input id="shock-time" type="datetime-local"></label><label>Source ID (optional)<input id="shock-source-id" maxlength="128" placeholder="Existing source ID"></label><label>Source name (optional)<input id="shock-source-name" maxlength="200" placeholder="Exchange, company IR, publication"></label></div>
           <button class="button button-lime" type="submit">Submit to shock lab <span aria-hidden="true">↗</span></button><p class="microcopy">Unverified means quarantined, not necessarily false. A URL does not establish authenticity.</p>
         </form>
-        <div id="shock-result" class="shock-result" aria-live="polite"><div class="shock-empty"><span class="shock-empty-number">04</span><p>Awaiting a shock event. Your baseline stays immutable.</p></div></div>
+        <div id="shock-result" class="shock-result" aria-live="polite"><div class="shock-empty"><span class="shock-empty-number">04</span><p>Run the committee first, then submit a dated event to compare the original and revised theses.</p></div></div>
       </div>
     </section>
 
@@ -171,11 +173,11 @@
           <div class="capital-control"><label for="capital-input">Virtual starting capital</label><div class="amount-input"><span>₹</span><input id="capital-input" type="number" min="1000" max="1000000000000" step="1000" value="1000000" required></div><p class="microcopy">Your stated scenario amount. No account or trade is created.</p></div>
           <label>Tickers <span class="label-note">2–20, comma separated</span><input id="portfolio-tickers" maxlength="500" value="RELIANCE,TCS,INFY,HDFCBANK" required></label>
           <label>History window <span id="lookback-value" class="mono">252 sessions</span><input id="lookback-input" type="range" min="60" max="756" step="21" value="252"></label>
-          <label>Max position weight <span id="weight-value" class="mono">25%</span><input id="weight-input" type="range" min="5" max="100" value="25"></label>
-          <label>Annual risk cap <span id="risk-value" class="mono">20%</span><input id="risk-input" type="range" min="5" max="75" value="20"></label>
+          <label>Max position weight <span id="weight-value" class="mono">25%</span><input id="weight-input" type="range" min="5" max="35" value="25"></label>
+          <label>Annual risk cap <span id="risk-value" class="mono">20%</span><input id="risk-input" type="range" min="5" max="25" value="20"></label>
           <label>Hypothetical market decline <span id="decline-value" class="mono">−10%</span><input id="decline-input" type="range" min="1" max="80" value="10"></label>
           <button class="button button-dark" type="submit">Calculate paper sizing <span aria-hidden="true">↗</span></button>
-          <p class="microcopy">Weights use inverse historical volatility and covariance. The scenario assumes an equal decline across held positions; it is not a prediction.</p>
+          <p class="microcopy">Riskier positions get smaller weights. Each position is capped at 35% and the annual risk target at 25%. Unallocated money stays in cash. The scenario assumes an equal decline across held positions; it is not a prediction.</p>
         </form>
         <div class="portfolio-output" id="portfolio-output" aria-live="polite"><div class="portfolio-empty"><svg class="motif risk-motif" viewBox="0 0 120 100" aria-hidden="true"><use href="#icon-risk"/></svg><h3>Portfolio awaits eligible history.</h3><p>Load licensed historical CSV data for the selected tickers through the market data API. No allocation is shown when history is missing or synthetic.</p></div></div>
       </div>

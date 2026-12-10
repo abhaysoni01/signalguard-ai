@@ -20,7 +20,8 @@ MIN_RETURN_OBSERVATIONS = 60
 
 
 class PaperPortfolioService:
-    def __init__(self, provider: CsvMarketDataProvider) -> None:
+    def __init__(self, provider: CsvMarketDataProvider, *, simulation: bool = False) -> None:
+        self.mode = DataMode.SYNTHETIC if simulation else DataMode.HISTORICAL
         self.provider = provider
 
     def simulate(self, request: PaperPortfolioRequest) -> PaperPortfolioResponse:
@@ -30,7 +31,7 @@ class PaperPortfolioService:
             history = self.provider.get_dataset(ticker)
             if history is None:
                 return self._unavailable(request, now, f"No in-memory CSV history is loaded for {ticker}.")
-            if history.data_mode != DataMode.HISTORICAL:
+            if history.data_mode != self.mode:
                 return self._unavailable(request, now, f"{ticker} history is not historical market data; synthetic data is not eligible.")
             if history.display_permitted is not True or history.retention_permitted is not True:
                 return self._unavailable(request, now, f"Required display or retention permission is not attested for {ticker}.")
@@ -100,7 +101,7 @@ class PaperPortfolioService:
             max_single_position_weight=request.max_single_position_weight,
             lookback_sessions=request.lookback_sessions,
             aligned_return_observations=len(returns),
-            data_mode=DataMode.HISTORICAL,
+            data_mode=self.mode,
             price_basis=price_column,
             source_ids=tuple(history.source_id for history in histories),
             worst_observed_daily_return_pct=float(paper_returns.min()),

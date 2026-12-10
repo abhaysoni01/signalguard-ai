@@ -217,7 +217,8 @@ function setProbability(value, forecast) {
   const root = $("#forecast-probability");
   root.replaceChildren();
   if (value === null || value === undefined) {
-    root.textContent = "—";
+    root.textContent = "Unavailable";
+    $("#forecast-probability-visual").replaceChildren();
     return;
   }
   root.append(document.createTextNode((Number(value) * 100).toFixed(1)));
@@ -357,16 +358,18 @@ async function handleResearch(event) {
   const button = $("#research-form button[type=submit]");
   document.body.classList.add("is-running");
   setBusy(button, true, "Waiting for research desk…");
-  for (const role of ["bull", "bear", "risk"]) $(`#agent-status-${role}`).textContent = "REQUEST IN PROGRESS";
+  $("#research-progress").textContent = "Gemini research requested. Committee results will appear when processing finishes.";
   try {
     const result = await api("/api/v1/research/analyses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticker }) });
+    $("#research-progress").textContent = "Research " + result.status;
     renderResearch(result);
     await loadForecast(ticker);
     await refreshStatus();
     location.hash = "committee";
   } catch (error) {
     toast(error.message, "error");
-    for (const role of ["bull", "bear", "risk"]) $(`#agent-status-${role}`).textContent = "REQUEST FAILED";
+    $("#research-progress").textContent = "Request failed.";
+
   } finally {
     document.body.classList.remove("is-running"); setBusy(button, false);
   }
