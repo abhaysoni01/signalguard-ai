@@ -636,4 +636,21 @@ function attachControls() {
 document.addEventListener("DOMContentLoaded", () => {
   attachControls(); attachNavigation(); refreshStatus();
   $("#ticker-input").addEventListener("change", () => { const ticker = $("#ticker-input").value.trim().toUpperCase(); $("#shock-ticker").value = ticker; $("#chart-stock-label").textContent = ticker; });
+  const guide = [
+    ["Choose your workspace", "Use Live Research for company evidence and analysis, or open Simulation Lab to explore fictional companies and prices.", ".hero-section"],
+    ["Bring in evidence", "Add a permitted source or load official SEC financial evidence. For price-based analysis, import properly licensed historical CSV data.", "[data-guide='evidence']"],
+    ["Run research", "Enter a company ticker and run the evidence-based research committee.", "[data-guide='run']"],
+    ["Review the forecast", "Check whether an eligible company and benchmark price history is available, along with its method and data source.", "[data-guide='forecasting']"],
+    ["Read the committee", "Compare the Bull, Bear and Risk views, citations and Judge summary.", "[data-guide='committee']"],
+    ["Test a market shock", "Explore how a new event may affect the thesis, and inspect the source checks.", "[data-guide='shock']"],
+    ["Review portfolio risk", "Explore capped paper allocations and cash. No orders or trades are placed.", "[data-guide='portfolio']"],
+  ];
+  let guideIndex = 0; const panel = $("#onboarding-guide");
+  const closeGuide = () => { panel.hidden = true; document.querySelectorAll("[data-guide-focus]").forEach(node => node.removeAttribute("data-guide-focus")); localStorage.setItem("signalguard-guide-seen", "1"); };
+  const showGuide = () => { document.querySelectorAll("[data-guide-focus]").forEach(node => node.removeAttribute("data-guide-focus")); const [title, copy, selector] = guide[guideIndex]; const target = $(selector); target?.setAttribute("data-guide-focus", "true"); $("#guide-step").textContent = `${String(guideIndex + 1).padStart(2,"0")} / ${String(guide.length).padStart(2,"0")}`; $("#guide-title").textContent = title; $("#guide-copy").textContent = copy; $("#guide-back").disabled = guideIndex === 0; $("#guide-next").textContent = guideIndex === guide.length - 1 ? "Finish tour" : "Next"; panel.hidden = false; target?.scrollIntoView({ behavior: "smooth", block: "center" }); };
+  $("#guide-start").addEventListener("click", () => { guideIndex = 0; showGuide(); });
+  $("#guide-close").addEventListener("click", closeGuide);
+  $("#guide-back").addEventListener("click", () => { if (guideIndex > 0) guideIndex--; showGuide(); });
+  $("#guide-next").addEventListener("click", () => { if (guideIndex === guide.length - 1) closeGuide(); else { guideIndex++; showGuide(); } });
+  if (!localStorage.getItem("signalguard-guide-seen")) showGuide();
 });

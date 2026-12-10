@@ -48,10 +48,10 @@
         <p class="eyebrow"><span class="eyebrow-square"></span> SIGNALGUARD AI <span class="eyebrow-slash">/</span> LIVE RESEARCH</p>
         <h1>Separate signal<br>from <span>noise.</span></h1>
         <p class="hero-deck">Evidence-first research, quantitative context and risk-aware paper analysis. Built for research. <strong>Not speculation.</strong></p>
-        <p><a class="button button-lime" href="/simulation?launch">Launch Simulation</a> <span class="microcopy">Fictional companies and prices</span></p><p id="research-progress" role="status"></p>
+        <p><a class="button button-lime" href="/simulation?launch">Launch Simulation</a> <span class="microcopy">Fictional companies and prices</span></p><button id="guide-start" class="guide-restart" type="button">New here? Take the 1-minute tour ↗</button><p id="research-progress" role="status"></p>
         <form id="research-form" class="research-command" autocomplete="off">
           <label for="ticker-input">Company ticker</label>
-          <div class="command-row">
+          <div class="command-row" data-guide="run">
             <div class="ticker-input-wrap"><span aria-hidden="true">⌕</span><input id="ticker-input" name="ticker" value="RELIANCE" maxlength="32" pattern="[A-Za-z0-9&._-]+" aria-describedby="ticker-help" required></div>
             <button class="button button-primary" type="submit">Run research <span aria-hidden="true">↗</span></button>
           </div>
@@ -93,7 +93,7 @@
           </details>
           <div class="form-actions"><button class="button button-dark" type="submit">Add source <span aria-hidden="true">＋</span></button><label class="upload-label button button-outline">Upload report <input id="evidence-file" type="file" accept=".pdf,.txt,.text,application/pdf,text/plain"></label><span id="evidence-feedback" class="form-feedback" role="status"></span></div>
         </form>
-        <div class="evidence-retrieval">
+        <div class="evidence-retrieval" data-guide="evidence">
           <div class="sec-evidence-loader"><label for="sec-evidence-ticker">Official SEC EDGAR financial facts</label><div class="search-row"><select id="sec-evidence-ticker"><option value="HDFCBANK">HDFC Bank</option><option value="INFY">Infosys</option><option value="WIT">Wipro</option></select><button id="load-sec-evidence" class="button button-dark" type="button">Load Financial Evidence</button></div><p class="microcopy">Official reported facts with reporting periods, units, filing accessions and exact filing references. No prices or OHLCV.</p></div>
           <a href="/assets/demo-sources.html">Inspect official demo source notes</a>
           <form id="evidence-search-form" class="search-form"><label for="evidence-query">Search submitted sources</label><div class="search-row"><input id="evidence-query" name="q" placeholder="Search terms" maxlength="200" required><button class="button button-outline" type="submit">Search</button></div><label class="search-ticker-label">Ticker filter<input id="evidence-search-ticker" maxlength="32" placeholder="Optional ticker"></label></form>
@@ -102,7 +102,7 @@
       </div>
     </section>
 
-    <section id="forecasting" class="workspace-section section-anchor">
+    <section id="forecasting" class="workspace-section section-anchor" data-guide="forecasting">
       <div class="section-heading"><div><p class="eyebrow">QUANTITATIVE INTELLIGENCE / 02</p><h2>Forecasting, with receipts.</h2></div><button id="refresh-forecast" class="button button-outline" type="button">Refresh forecast <span aria-hidden="true">↻</span></button></div>
       <details class="rights-details"><summary>Import historical prices</summary>
         <form id="history-import" class="evidence-form">
@@ -140,7 +140,7 @@
       </div>
     </section>
 
-    <section id="committee" class="workspace-section committee-section section-anchor">
+    <section id="committee" class="workspace-section committee-section section-anchor" data-guide="committee">
       <div class="section-heading"><div><p class="eyebrow">RESEARCH COMMITTEE / 03</p><h2>Three views. One evidence record.</h2></div><div class="committee-callout"><svg class="motif" viewBox="0 0 120 90" aria-hidden="true"><use href="#icon-debate"/></svg><span>Independent arguments<br>then one Judge.</span></div></div>
       <div id="judge-verdict" class="judge-verdict"><div class="judge-label"><span class="judge-stamp">J</span><div><p class="eyebrow">INDEPENDENT JUDGE</p><span id="judge-support" class="status-tag status-neutral">NO ANALYSIS</span></div></div><div class="judge-copy"><h3 id="judge-thesis">Run a research analysis to convene the committee.</h3><p id="judge-beginner">The Judge reviews the agents against the cited source passages.</p><div id="judge-disagreements" class="disagreement-list"></div></div></div>
       <div id="agent-desk" class="agent-desk">
@@ -152,7 +152,7 @@
       <div class="research-disclosures" id="research-disclosures"><span>EDUCATIONAL RESEARCH ONLY</span><span>UNVERIFIED SOURCE ≠ FALSE CLAIM</span><span>NO TRADE EXECUTION</span></div>
     </section>
 
-    <section id="shock-lab" class="shock-section section-anchor">
+    <section id="shock-lab" class="shock-section section-anchor" data-guide="shock">
       <div class="shock-header"><div><p class="eyebrow">SIGNALGUARD / SHOCK LAB 04</p><h2>Inject an event.<br><span>Test the boundary.</span></h2><p>Accepted evidence can trigger an isolated committee rerun. Quarantined or rejected input cannot rewrite the baseline.</p></div><svg class="shock-graphic" viewBox="0 0 120 100" aria-hidden="true"><use href="#icon-shock"/></svg></div>
       <div class="shock-body">
         <form id="shock-form" class="shock-form">
@@ -167,7 +167,7 @@
       </div>
     </section>
 
-    <section id="portfolio" class="workspace-section portfolio-section section-anchor">
+    <section id="portfolio" class="workspace-section portfolio-section section-anchor" data-guide="portfolio">
       <div class="section-heading"><div><p class="eyebrow">PAPER RISK WORKSPACE / 05</p><h2>Size risk. Keep cash visible.</h2></div><div class="paper-stamp"><span>NO ORDERS</span><span>PAPER ONLY</span></div></div>
       <div class="portfolio-layout">
         <form id="portfolio-form" class="portfolio-controls">
@@ -192,6 +192,7 @@
 
     <footer class="footer"><a class="footer-brand" href="#research">signalguard<span> AI</span></a><p>Separate signal from noise.</p><p class="footer-disclaimer">For educational purposes only. Not investment advice. Historical performance does not predict future results. No trades are executed.</p><span class="mono footer-meta">RESEARCH DESK / LOCAL INSTANCE</span></footer>
   </main>
+  <aside id="onboarding-guide" class="onboarding-guide" aria-live="polite" hidden><div class="guide-top"><span id="guide-step" class="guide-step">01 / 08</span><button id="guide-close" class="guide-close" type="button" aria-label="Close tour">×</button></div><h2 id="guide-title"></h2><p id="guide-copy"></p><div class="guide-actions"><button id="guide-back" class="button button-outline" type="button">Back</button><button id="guide-next" class="button button-dark" type="button">Next</button></div></aside>
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 </body>
 </html>
