@@ -55,7 +55,7 @@ async function run(e) {
     id("examples").length=1;
     Object.entries(data.events).forEach(([name,value])=>id("examples").add(new Option(name,value)));
     id("event").value="";shock.disabled=!r.thesis;
-    id("progress").textContent="Committee "+r.status+" · "+r.telemetry.request_count+" provider attempts.";
+    id("progress").textContent=(r.telemetry.reused_cached_result?"Cached committee result":"Fresh Gemini committee")+" · "+r.status+" · "+r.telemetry.request_count+" provider attempts.";
     if(!r.thesis) line("comparison","A Judge thesis is unavailable. Check Gemini configuration or quota and rerun.");
   } catch(error){id("progress").textContent=error.message;}
   finally{button.disabled=false;id("company").disabled=false;}

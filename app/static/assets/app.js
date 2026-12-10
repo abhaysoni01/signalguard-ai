@@ -80,14 +80,17 @@ async function refreshStatus() {
     let mode = "unavailable";
     if (health.status === "ok" && llm.available === true && dataAvailable) mode = "live";
     else if (health.status === "ok" && (llm.configured || data.provider.configured)) mode = "degraded";
-    const modeLabel = mode === "live" ? "Live systems" : mode === "degraded" ? "Degraded" : "Unavailable";
+    const limitedData = health.status === "ok" && llm.available === true && !dataAvailable;
+    const modeLabel = mode === "live" ? "Live systems" : limitedData ? "Limited Data" : mode === "degraded" ? "Degraded" : "Unavailable";
     const pill = $("#global-status");
     pill.dataset.state = mode;
     label.textContent = modeLabel;
     $("#system-state-mark").dataset.state = mode;
     $("#system-state-mark").textContent = mode === "live" ? "✓" : mode === "degraded" ? "!" : "×";
     $("#system-state-title").textContent = modeLabel;
-    $("#system-state-copy").textContent = mode === "live"
+    $("#system-state-copy").textContent = limitedData
+      ? "Gemini research is available. No eligible historical market series is loaded, so price forecasts, evaluation and market-data portfolio analysis are unavailable. Use the licensed CSV import or Simulation Lab."
+      : mode === "live"
       ? "The research provider and selected market data source report available."
       : mode === "degraded"
         ? "The service is running, but one or more providers or eligible datasets are unavailable."
@@ -210,7 +213,7 @@ function renderResearch(result, { preserveBaseline = false } = {}) {
     rebuttals.append(row);
   }
   $("#research-disclosures").dataset.analysisStatus = result.status;
-  toast(`Research finished: ${result.status}. ${result.telemetry.request_count} provider request attempts.`, result.status === "complete" ? "info" : "error");
+    toast(`${result.telemetry.reused_cached_result ? "Reused cached" : "Fresh Gemini"} research: ${result.status}; ${result.telemetry.request_count} provider request attempts.`, result.status === "complete" ? "info" : "error");
 }
 
 function setProbability(value, forecast) {

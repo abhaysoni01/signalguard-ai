@@ -25,9 +25,51 @@ SignalGuard AI is an educational financial research desk. It does not provide in
 
 ## Implemented phases
 
-Phase 1’s FastAPI skeleton and gateway are preserved. Phase 2 adds an official NSE MCP historical OHLCV adapter, a licensed CSV adapter, source provenance, document ingestion, and keyword retrieval. Phase 3 adds deterministic quantitative features, rights-gated historical and logistic forecasting, and purged chronological walk-forward evaluation. Phase 4 adds specialist debate, an independent Judge, and citation checks. Phase 5 adds evidence trust screening, isolated Market Shock Lab sessions, before/after comparisons, and an audit trail. The backend also includes an inverse-volatility, risk-capped paper portfolio simulation using eligible licensed CSV history. The full dashboard is not implemented yet. Provider failures remain explicit; the system does not substitute synthetic prices.
+SignalGuard AI is an educational financial research desk that helps users inspect the evidence behind a company thesis, compare opposing analyst perspectives, and keep quantitative signals distinct from narrative claims. Provider failures remain explicit; real-market prices are never substituted with synthetic prices.
 
 Synthetic fixtures are isolated to tests. They must never be presented as actual competition data or forecasts.
+
+## Project overview
+
+Financial research can be distorted by unsupported claims, stale facts, fabricated sources, and unexamined assumptions. SignalGuard organizes source passages with provenance, separates qualitative debate from quantitative estimates, screens shock inputs for manipulation, and makes uncertainty visible. It is a research demonstration, not an investment recommendation system.
+
+### Core features
+
+- Live Research workspace for permitted filings and submitted evidence, with Bull, Bear and Risk agents, rebuttals, an independent Judge, and citation audit.
+- SEC EDGAR XBRL financial facts for HDFC Bank, Infosys and Wipro, with reporting dates, units, accession IDs and original filing references.
+- Rights-gated NSE MCP and Yahoo history retrieval; licensed CSV remains the quantitative training and portfolio path.
+- Historical empirical baseline, logistic regression and walk-forward evaluation only when data rights and data-quality requirements are met.
+- Market Shock Lab with quarantine/rejection checks, baseline preservation and audit records.
+- Separate Simulation Lab with synthetic companies and prices, committee workflow, adversarial shocks, and paper allocations.
+- Process-local anonymous workspaces, request limits, bounded Gemini pacing and no trade execution.
+
+### Architecture and technology
+
+FastAPI serves the API and static Modernist Lab interface. Pydantic validates requests and provenance. Market data providers implement a shared gateway; the licensed CSV adapter feeds pandas/NumPy feature engineering and scikit-learn models. Gemini powers sequential research agents through the Google GenAI SDK. Evidence, provider status, paper portfolio and simulation state stay process-local and are cleared on restart. Run one worker: rate limits, workspaces and in-memory evidence are not shared across processes.
+
+### Installation and deployment
+
+Use Python 3.11 or newer. Install dependencies with `python -m pip install -r requirements.txt`, configure `GEMINI_API_KEY` and `GEMINI_MODEL` in a local ignored `.env` or secret manager, then run `python -m uvicorn app.main:app --port 8000`. The app listens on `0.0.0.0` and uses `PORT` when launched in a container. The Dockerfile starts one Uvicorn worker. Render should use one instance/worker for process-local isolation and provider budgets. Never commit `.env`, credentials or provider downloads.
+
+For SEC automated access, set `SEC_USER_AGENT` to an identifying application string plus an operator contact email; do not use a placeholder. For NSE or Yahoo, configure only separately permitted capabilities. The Yahoo capability variables are `YFINANCE_DISPLAY_PERMITTED`, `YFINANCE_TRAINING_PERMITTED`, `YFINANCE_RETENTION_PERMITTED`, and `YFINANCE_THIRD_PARTY_PROCESSING_PERMITTED`; all default to false. These settings are operator assertions, not legal determinations. SEC public facts can be displayed and processed in memory with training disabled, but the SEC user-agent configuration is required.
+
+### Judge quick start
+
+1. Open `/` and choose **Launch Simulation** for the reliable full demonstration. Simulation Lab is separate from real-company research and labels its companies and prices as fictional.
+2. Run the committee on SIMLOOM. Review its synthetic forecast, source passages, three agents, rebuttals, Judge and citation audit.
+3. In Market Shock Lab, use the supported adverse event, unsupported fraud rumor and prompt-injection examples. Confirm the first is handled according to corroboration, the rumor is quarantined, and injection is rejected. Try a custom fictional event.
+4. Calculate simulated paper portfolio weights, cash and hypothetical stress. No trades occur.
+5. For Live Research, select a supported company, use **Load Financial Evidence**, inspect exact SEC facts and filing references, then run research. Market forecasts and portfolios remain unavailable until eligible, licensed historical company and NIFTY 50 series are loaded.
+
+### Data sources, limitations and disclosure
+
+Official SEC EDGAR companyfacts are used for structured issuer-reported disclosures. NSE MCP is an official historical daily data endpoint, but display and training are restricted in this deployment; do not enable its display without applicable permission. Yahoo history/corporate actions remain behind explicit operator capability flags and no fetched data is presumed redistributable. The default deployment configuration therefore may retrieve zero market rows. The CSV importer requires an operator attestation; it does not validate a license or fetch the cited URL. Forecasts are suppressed unless both aligned series permit training and display. Simulation Lab prices and companies are synthetic fixtures and must never be described as real-market evidence. Data coverage, corporate-action semantics and issuer-reported financial facts can have limitations.
+
+AI coding assistant: OpenAI Codex assisted with implementation and verification. Gemini is the replaceable inference provider used by the application. SignalGuard AI is for educational research only, is not investment advice, makes no promise of returns and executes no trades.
+
+### Final verification commands
+
+Run `python -m pytest`, `python -m compileall -q app scripts`, `node --check app/static/assets/app.js`, `git diff --check`, and `python scripts/market_data_diagnostics.py`. The provider diagnostic reports real row counts only when access rights permit fetching. `python scripts/simulation_smoke.py` runs a live Gemini-backed fictional demonstration and consumes configured Gemini request quota.
 
 ## Data providers and rights
 
