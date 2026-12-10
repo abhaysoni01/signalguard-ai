@@ -19,6 +19,7 @@ from app.data.csv_provider import CsvMarketDataProvider
 from app.data.gateway import MarketDataGateway
 from app.data.nse_mcp import NSE_MCP_SOURCE_URL, NseMcpProvider
 from app.data.sec_edgar import SecEdgarError, SecEdgarProvider
+from app.data.yfinance_provider import YFinanceProvider
 from app.data.providers import (
     ProviderError,
     ProviderNoData,
@@ -208,6 +209,12 @@ def create_app(
         timeout_seconds=app_settings.provider_timeout_seconds,
     )
     csv_provider = CsvMarketDataProvider()
+    yfinance_provider = YFinanceProvider(
+        display_permitted=app_settings.yfinance_display_permitted,
+        training_permitted=app_settings.yfinance_training_permitted,
+        retention_permitted=app_settings.yfinance_retention_permitted,
+        third_party_processing_permitted=app_settings.yfinance_third_party_processing_permitted,
+    )
 
     def make_gateway(provider: Any) -> MarketDataGateway:
         return MarketDataGateway(
@@ -222,6 +229,7 @@ def create_app(
         "unconfigured": unconfigured,
         "nse_mcp": nse_provider,
         "csv": csv_provider,
+        "yfinance": yfinance_provider,
     }
     gateways = {name: make_gateway(provider) for name, provider in provider_registry.items()}
     if gateway is not None:
@@ -285,7 +293,7 @@ def create_app(
     @app.get("/api/v1/market-data/providers", response_model=ProviderListResponse, tags=["data"])
     async def provider_statuses() -> ProviderListResponse:
         statuses = []
-        for name in ("nse_mcp", "csv", "unconfigured"):
+        for name in ("nse_mcp", "yfinance", "csv", "unconfigured"):
             result = await gateways[name].status()
             statuses.append(result.provider)
         return ProviderListResponse(providers=tuple(statuses))
@@ -297,7 +305,7 @@ def create_app(
         end_date: date = Query(),
         instrument_type: InstrumentType = Query(InstrumentType.EQUITY),
         index_name: str | None = Query(default=None, max_length=80, pattern=r"^[A-Za-z0-9 .&_-]+$"),
-        provider: Literal["nse_mcp", "csv", "unconfigured"] | None = Query(default=None),
+        provider: Literal["nse_mcp", "yfinance", "csv", "unconfigured"] | None = Query(default=None),
     ) -> PriceHistory:
         try:
             request = PriceHistoryRequest(

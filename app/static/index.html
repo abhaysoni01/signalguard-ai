@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f3f2e9">
   <meta name="description" content="Evidence-first educational financial research, forecasts, market shock review and paper risk sizing.">
-  <title>SignalGuard AI — Separate signal from noise</title>
+  <title>SignalGuard AI - Separate signal from noise</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -104,7 +104,10 @@
 
     <section id="forecasting" class="workspace-section section-anchor" data-guide="forecasting">
       <div class="section-heading"><div><p class="eyebrow">QUANTITATIVE INTELLIGENCE / 02</p><h2>Forecasting, with receipts.</h2></div><button id="refresh-forecast" class="button button-outline" type="button">Refresh forecast <span aria-hidden="true">↻</span></button></div>
-      <details class="rights-details"><summary>Import historical prices</summary>
+      <details class="rights-details"><summary>Fetch or import historical prices</summary>
+        <p class="microcopy">Request up to five years of daily company and matching NIFTY 50 history. Provider rights determine whether data can be displayed or used in forecasts.</p>
+        <div class="form-grid two-col"><label>Company<select id="history-company"><option value="HDFCBANK">HDFC Bank</option><option value="INFY">Infosys</option><option value="WIPRO">Wipro</option></select></label><label>Provider<select id="history-provider"><option value="nse_mcp">Official NSE MCP</option><option value="yfinance">Yahoo Finance fallback</option></select></label></div>
+        <button id="fetch-history" class="button button-lime" type="button">Fetch Historical Data</button><p id="fetch-history-result" class="microcopy" role="status">Fetches both series and reports coverage, provenance and provider errors.</p>
         <form id="history-import" class="evidence-form">
           <p>Load one daily CSV for the company and one for NIFTY 50. Use the same trading period and price basis. <a href="/assets/history-template.csv" download>Download CSV header</a></p>
           <div class="form-grid two-col">

@@ -70,6 +70,10 @@ class Settings:
     gemini_max_rpm: int = 10
     gemini_daily_request_budget: int = 100
     nse_mcp_display_permitted: bool = False
+    yfinance_display_permitted: bool = False
+    yfinance_training_permitted: bool = False
+    yfinance_retention_permitted: bool = False
+    yfinance_third_party_processing_permitted: bool = False
     evidence_allowed_hosts: tuple[str, ...] = DEFAULT_EVIDENCE_ALLOWED_HOSTS
     sec_user_agent: str | None = None
 
@@ -114,6 +118,10 @@ class Settings:
             gemini_daily_request_budget=_bounded_int("GEMINI_DAILY_REQUEST_BUDGET", 100, 1, 500),
             nse_mcp_display_permitted=os.getenv("NSE_MCP_DISPLAY_PERMITTED", "false").strip().lower()
             in {"1", "true", "yes"},
+            yfinance_display_permitted=os.getenv("YFINANCE_DISPLAY_PERMITTED", "false").strip().lower() in {"1", "true", "yes"},
+            yfinance_training_permitted=os.getenv("YFINANCE_TRAINING_PERMITTED", "false").strip().lower() in {"1", "true", "yes"},
+            yfinance_retention_permitted=os.getenv("YFINANCE_RETENTION_PERMITTED", "false").strip().lower() in {"1", "true", "yes"},
+            yfinance_third_party_processing_permitted=os.getenv("YFINANCE_THIRD_PARTY_PROCESSING_PERMITTED", "false").strip().lower() in {"1", "true", "yes"},
             evidence_allowed_hosts=hosts,
             sec_user_agent=(os.getenv("SEC_USER_AGENT", "").strip() or None),
         )

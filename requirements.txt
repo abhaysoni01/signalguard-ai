@@ -12,3 +12,4 @@ scikit-learn>=1.5,<2.0
 python-dotenv>=1.0,<2.0
 google-genai>=2.34,<3.0
 tzdata>=2024.1
+yfinance>=0.2.54,<2.0

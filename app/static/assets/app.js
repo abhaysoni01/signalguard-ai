@@ -410,6 +410,40 @@ async function importHistory(event) {
   }
 }
 
+async function fetchHistoricalData() {
+  const button = $("#fetch-history"), output = $("#fetch-history-result");
+  const ticker = $("#history-company").value, provider = $("#history-provider").value;
+  const end = new Date(), start = new Date(); start.setFullYear(start.getFullYear() - 5);
+  setBusy(button, true, "Fetching provider history…");
+  const query = (symbol, isIndex = false) => new URLSearchParams({ provider, ticker: symbol,
+    instrument_type: isIndex ? "index" : "equity", ...(isIndex ? { index_name: "NIFTY 50" } : {}),
+    start_date: marketDate(start), end_date: marketDate(end) });
+  try {
+    const responses = await Promise.allSettled([
+      api(`/api/v1/market-data/history?${query(ticker)}`),
+      api(`/api/v1/market-data/history?${query("NIFTY50", true)}`),
+    ]);
+    const names = [ticker, "NIFTY 50"];
+    if (responses.every(item => item.status === "fulfilled")) {
+      const [stock, benchmark] = responses.map(item => item.value);
+      const adjusted = stock.bars.every(bar => bar.adjusted_close !== null) && benchmark.bars.every(bar => bar.adjusted_close !== null);
+      const field = adjusted ? "adjusted_close" : "close";
+      const byDate = history => new Map(history.bars.map(bar => [closeDate(bar.timestamp), Number(bar[field])]));
+      const a = byDate(stock), b = byDate(benchmark), dates = [...a.keys()].filter(day => b.has(day)).sort();
+      if (dates.length > 1) {
+        renderComparisonChart(dates, dates.map(day => a.get(day) / a.get(dates[0]) * 100), dates.map(day => b.get(day) / b.get(dates[0]) * 100), adjusted ? "Adjusted close" : "Close");
+        $("#chart-stock-label").textContent = ticker; $("#history-source").textContent = provider.toUpperCase();
+      }
+    }
+    const results = responses.map((item, index) => item.status === "fulfilled"
+      ? `${names[index]}: ${item.value.bars.length} rows, ${closeDate(item.value.bars[0].timestamp)} to ${closeDate(item.value.bars.at(-1).timestamp)} (${item.value.provider_id}; ${item.value.source_id}; ${item.value.adjustment_note || "corporate actions unavailable"})`
+      : `${names[index]}: ${item.reason.message}`);
+    const succeeded = responses.filter(item => item.status === "fulfilled").length;
+    output.textContent = `${succeeded}/2 histories retrieved. ${results.join(" | ")} ${succeeded === 2 ? "Import both series through the licensed CSV workflow to enable forecast, evaluation and portfolio models." : "Resolve provider access or rights before analysis; no data was substituted."}`;
+    output.dataset.kind = succeeded === 2 ? "success" : "error";
+  } finally { setBusy(button, false); }
+}
+
 function evidencePayload(form) {
   const data = new FormData(form); const ticker = String(data.get("ticker") || "").trim();
   return {
@@ -622,6 +656,7 @@ function attachControls() {
   $("#refresh-status").addEventListener("click", refreshStatus);
   $("#global-status").addEventListener("click", refreshStatus);
   $("#history-import").addEventListener("submit", importHistory);
+  $("#fetch-history").addEventListener("click", fetchHistoricalData);
   $("#evidence-form").addEventListener("submit", handleEvidenceSubmit);
   $("#evidence-file").addEventListener("change", handleEvidenceUpload);
   $("#evidence-search-form").addEventListener("submit", handleSearch);
@@ -638,9 +673,10 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#ticker-input").addEventListener("change", () => { const ticker = $("#ticker-input").value.trim().toUpperCase(); $("#shock-ticker").value = ticker; $("#chart-stock-label").textContent = ticker; });
   const guide = [
     ["Choose your workspace", "Use Live Research for company evidence and analysis, or open Simulation Lab to explore fictional companies and prices.", ".hero-section"],
-    ["Bring in evidence", "Add a permitted source or load official SEC financial evidence. For price-based analysis, import properly licensed historical CSV data.", "[data-guide='evidence']"],
+    ["Load financial evidence", "Add a permitted source or load official SEC financial evidence. These disclosures are separate from market prices.", "[data-guide='evidence']"],
+    ["Fetch historical data", "Request company and matching NIFTY 50 history. Forecasting stays unavailable unless the data rights permit training and use.", "[data-guide='forecasting']"],
     ["Run research", "Enter a company ticker and run the evidence-based research committee.", "[data-guide='run']"],
-    ["Review the forecast", "Check whether an eligible company and benchmark price history is available, along with its method and data source.", "[data-guide='forecasting']"],
+    ["Review the forecast", "Check the historical chart, available model output, walk-forward evaluation and data sources.", "[data-guide='forecasting']"],
     ["Read the committee", "Compare the Bull, Bear and Risk views, citations and Judge summary.", "[data-guide='committee']"],
     ["Test a market shock", "Explore how a new event may affect the thesis, and inspect the source checks.", "[data-guide='shock']"],
     ["Review portfolio risk", "Explore capped paper allocations and cash. No orders or trades are placed.", "[data-guide='portfolio']"],
