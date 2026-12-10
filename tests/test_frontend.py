@@ -21,4 +21,6 @@ async def test_frontend_and_assets_are_served() -> None:
     assert "#C9EF55" in css.text
     assert '"/api/v1/portfolios/paper-simulations"' in js.text
     assert "Submit to shock lab" in page.text
+    assert "Load Financial Evidence" in page.text
+    assert 'id="weight-input" type="range" min="5" max="35" value="25"' in page.text
 

@@ -430,6 +430,9 @@ function renderSearchHits(response) {
     article.append(el("p", "", hit.passage.text));
     article.append(el("span", "hit-meta", `${hit.source.source_id} / ${hit.passage.passage_id} · ${dateLabel(hit.source.published_at)}`));
     const link = el("a", "", hit.source.source_url); link.href = hit.source.source_url; link.target = "_blank"; link.rel = "noopener noreferrer"; article.append(link);
+    if (hit.passage.record_ref?.startsWith("https://")) {
+      const reference = el("a", "", "Open exact filing / passage reference"); reference.href = hit.passage.record_ref; reference.target = "_blank"; reference.rel = "noopener noreferrer"; article.append(reference);
+    }
     root.append(article);
   }
 }
@@ -475,6 +478,19 @@ async function handleSearch(event) {
   const root = $("#evidence-results"); root.replaceChildren(el("p", "empty-inline", "Searching the in-memory evidence catalog…"));
   try { renderSearchHits(await api(`/api/v1/evidence/search?${params}`)); }
   catch (error) { root.replaceChildren(el("p", "empty-inline", error.message)); }
+}
+
+async function loadSecEvidence() {
+  const button = $("#load-sec-evidence"), ticker = $("#sec-evidence-ticker").value;
+  const feedback = $("#evidence-feedback"); setBusy(button, true, "Loading EDGAR facts…");
+  try {
+    const result = await api(`/api/v1/evidence/sec?ticker=${encodeURIComponent(ticker)}`, { method: "POST" });
+    $("#evidence-search-ticker").value = ticker;
+    $("#evidence-query").value = "revenue net income assets liabilities";
+    renderSearchHits(await api(`/api/v1/evidence/search?q=${encodeURIComponent($("#evidence-query").value)}&ticker=${encodeURIComponent(ticker)}&limit=50`));
+    setFeedback(feedback, `Loaded ${result.passages.length} SEC filing fact passages for ${ticker}.`, "success");
+  } catch (error) { setFeedback(feedback, error.message, "error"); }
+  finally { setBusy(button, false); }
 }
 
 async function handleShock(event) {
@@ -609,6 +625,7 @@ function attachControls() {
   $("#evidence-form").addEventListener("submit", handleEvidenceSubmit);
   $("#evidence-file").addEventListener("change", handleEvidenceUpload);
   $("#evidence-search-form").addEventListener("submit", handleSearch);
+  $("#load-sec-evidence").addEventListener("click", loadSecEvidence);
   $("#shock-form").addEventListener("submit", handleShock);
   $("#portfolio-form").addEventListener("submit", handlePortfolio);
   for (const [input, label, format] of [["#lookback-input", "#lookback-value", value => `${value} sessions`], ["#weight-input", "#weight-value", value => `${value}%`], ["#risk-input", "#risk-value", value => `${value}%`], ["#decline-input", "#decline-value", value => `−${value}%`]]) {

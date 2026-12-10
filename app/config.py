@@ -15,6 +15,8 @@ from pydantic import SecretStr
 load_dotenv(override=False)
 
 DEFAULT_EVIDENCE_ALLOWED_HOSTS = (
+    "sec.gov",
+    "data.sec.gov",
     "nseindia.com",
     "nseindia.in",
     "bseindia.com",
@@ -69,6 +71,7 @@ class Settings:
     gemini_daily_request_budget: int = 100
     nse_mcp_display_permitted: bool = False
     evidence_allowed_hosts: tuple[str, ...] = DEFAULT_EVIDENCE_ALLOWED_HOSTS
+    sec_user_agent: str | None = None
 
     def __post_init__(self) -> None:
         # Keep direct construction just as safe as values loaded from the environment.
@@ -93,7 +96,9 @@ class Settings:
         if any(not host or "/" in host or ":" in host for host in hosts):
             raise ValueError("EVIDENCE_ALLOWED_HOSTS must be a comma-separated list of hostnames")
         return cls(
-            environment=os.getenv("APP_ENV", "development").strip().lower(),
+            environment=os.getenv(
+                "APP_ENV", "production" if os.getenv("RENDER") or os.getenv("K_SERVICE") else "development"
+            ).strip().lower(),
             market_data_provider=provider,
             provider_timeout_seconds=_bounded_float("PROVIDER_TIMEOUT_SECONDS", 5.0, 0.1, 60.0),
             provider_max_retries=_bounded_int("PROVIDER_MAX_RETRIES", 1, 0, 3),
@@ -110,6 +115,7 @@ class Settings:
             nse_mcp_display_permitted=os.getenv("NSE_MCP_DISPLAY_PERMITTED", "false").strip().lower()
             in {"1", "true", "yes"},
             evidence_allowed_hosts=hosts,
+            sec_user_agent=(os.getenv("SEC_USER_AGENT", "").strip() or None),
         )
 
 

@@ -18,6 +18,7 @@ from app.config import Settings, get_settings
 from app.data.csv_provider import CsvMarketDataProvider
 from app.data.gateway import MarketDataGateway
 from app.data.nse_mcp import NSE_MCP_SOURCE_URL, NseMcpProvider
+from app.data.sec_edgar import SecEdgarError, SecEdgarProvider
 from app.data.providers import (
     ProviderError,
     ProviderNoData,
@@ -256,6 +257,11 @@ def create_app(
     research_workflow = ResearchWorkflow(research_provider, forecast_service)
     shock_lab = MarketShockLab(research_workflow)
     app.state.evidence_store = evidence_store
+    sec_provider = SecEdgarProvider(
+        app_settings.sec_user_agent or "",
+        timeout_seconds=app_settings.provider_timeout_seconds,
+    )
+    app.state.sec_edgar_provider = sec_provider
     app.state.research_workflow = research_workflow
     app.state.shock_lab = shock_lab
     app.state.llm_provider = research_provider
@@ -384,6 +390,24 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return EvidenceIngestResponse(source=source, passages=passages)
+
+    @app.post("/api/v1/evidence/sec", response_model=EvidenceIngestResponse, tags=["evidence"])
+    async def load_sec_evidence(
+        ticker: str = Query(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9&._-]+$"),
+    ) -> EvidenceIngestResponse:
+        if not app_settings.sec_user_agent or "@" not in app_settings.sec_user_agent:
+            raise HTTPException(
+                status_code=503,
+                detail="SEC_USER_AGENT must identify the application and provide an operator contact email.",
+            )
+        require_live_ticker(ticker)
+        try:
+            source, passages = await sec_provider.load(evidence_store, ticker)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except SecEdgarError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
         return EvidenceIngestResponse(source=source, passages=passages)
 
     @app.post("/api/v1/evidence/upload", response_model=EvidenceIngestResponse, tags=["evidence"])
